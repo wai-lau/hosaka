@@ -15,3 +15,10 @@ OPEN-QUESTIONS.md
 
 # generated file and symbol map: rebuild with /graphify, never commit
 graphify-out/
+
+# agent session state stays local; the rules and skills are tracked on purpose
+/.claude/*
+!/.claude/rules/
+!/.claude/skills/
+/.mates/
+/.superpowers/
