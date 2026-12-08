@@ -35,7 +35,16 @@ asked=${XDG_STATE_HOME:-$HOME/.local/state}/hosaka/gpu-mode
 ollama_active()  { [ "$(systemctl is-active ollama 2>/dev/null)" = active ]; }
 hosaka_active()  { [ "$(systemctl --user is-active hosaka-server 2>/dev/null)" = active ]; }
 charlie_flag()   { [ "$(cat "$state" 2>/dev/null)" = on ]; }
-charlie_loaded() { hosaka_active && charlie_flag; }
+# The flag says what the next start loads, not what the running server did: start_server.sh
+# forces HOSAKA_CHARLIE=0 under a Qwen lock and leaves the flag on. The server's own env wins.
+charlie_loaded() {
+  hosaka_active || return 1
+  local pid env
+  pid=$(systemctl --user show -p MainPID --value hosaka-server 2>/dev/null)
+  env=$(tr '\0' '\n' < "/proc/${pid:-0}/environ" 2>/dev/null | sed -n 's/^HOSAKA_CHARLIE=//p')
+  case $env in 0) return 1 ;; 1) return 0 ;; esac
+  charlie_flag
+}
 
 set_charlie() { mkdir -p "$(dirname "$state")"; echo "$1" > "$state"; }
 set_asked()   { mkdir -p "$(dirname "$asked")"; echo "$1" > "$asked"; }

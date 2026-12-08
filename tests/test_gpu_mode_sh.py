@@ -43,6 +43,7 @@ def _fake_bin(tmp_path: Path, ollama: str, hosaka: str, charlie: str | None = No
         esac
         case "$verb" in
           is-active) cat "$sf";;
+          show) cat "{tmp_path}/mainpid" 2>/dev/null;;  # show -p MainPID --value
           start|restart)
             # record which Charlie setting the server would boot with
             c=$(cat "{tmp_path}/xdg/hosaka/charlie" 2>/dev/null || echo none)
@@ -118,6 +119,36 @@ def test_status_flag_on_but_server_down_is_idle(tmp_path):
 def test_status_mixed(tmp_path):
     bindir = _fake_bin(tmp_path, ollama="active", hosaka="active", charlie="on")
     assert _run(tmp_path, bindir, "status").stdout.strip() == "mixed"
+
+
+def _server_env(tmp_path, charlie: str) -> subprocess.Popen:
+    """A stand-in server process started with HOSAKA_CHARLIE=charlie, named as MainPID."""
+    env = {**os.environ, "HOSAKA_CHARLIE": charlie}
+    proc = subprocess.Popen(["sleep", "30"], env=env)
+    (tmp_path / "mainpid").write_text(f"{proc.pid}\n")
+    return proc
+
+
+def test_status_flag_on_but_server_forced_nicole_only_is_not_homo(tmp_path):
+    # Qwen held the GPUs at start: start_server.sh forced HOSAKA_CHARLIE=0, flag stays on.
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="on")
+    proc = _server_env(tmp_path, "0")
+    try:
+        assert _run(tmp_path, bindir, "status").stdout.strip() == "idle"
+        r = _run(tmp_path, bindir, "homo")
+        assert "already homo" not in r.stdout
+        assert "restart hosaka-server charlie=on" in _log(tmp_path)
+    finally:
+        proc.kill()
+
+
+def test_status_forced_nicole_only_with_ollama_is_emo_not_mixed(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="active", hosaka="active", charlie="on")
+    proc = _server_env(tmp_path, "0")
+    try:
+        assert _run(tmp_path, bindir, "status").stdout.strip() == "emo"
+    finally:
+        proc.kill()
 
 
 # --- switches -------------------------------------------------------------
