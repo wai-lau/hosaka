@@ -1,6 +1,8 @@
 # Linting at commit time. ruff handles both lint (with autofix) and formatting.
 # Self-contained: pre-commit builds an isolated env with ruff, so this works
 # without relying on a specific venv being on PATH.
+# Install on a fresh clone with scripts/install_hooks.sh (it also installs the pre-push
+# hook, scripts/git-hooks/pre-push).
 repos:
   - repo: local
     hooks:
@@ -16,3 +18,12 @@ repos:
         language: python
         additional_dependencies: ["ruff>=0.10"]
         types_or: [python, pyi]
+      # Staged added lines stay within 100 characters (markdown table rows 160).
+      # verbose, so the warning shows when the shared checker is not on PATH.
+      - id: line-length
+        name: line length (staged added lines)
+        entry: scripts/git-hooks/line-length
+        language: script
+        pass_filenames: false
+        always_run: true
+        verbose: true

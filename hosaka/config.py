@@ -210,7 +210,7 @@ RVC_VOICES = {
         # Output tempo stretch (ffmpeg atempo/WSOLA); request :speed overrides.
         # 1.1 keeps fast energy and stays ~gapless (RTF ~1.18, thin +0.2s buffer
         # margin); 1.3 underran (RTF ~1.3, audio too short to outpace gen). See
-        # the audio-gap diagnosis notes in CLAUDE.md.
+        # docs/diagnosing-audio-gaps.md.
         "speed": 1.1,
         "description": "Charlie Morningstar (Hazbin Hotel) -- Chatterbox clone + RVC erika",
     },

@@ -5,6 +5,7 @@ The design they led to is in `ARCHITECTURE.md`.
 
 | When | Decision | Why |
 |---|---|---|
+| 2026-12-08 | Commits are checked for line length, and pushes for private details. | Owner rules for every repo; this one is public. |
 | 2026-12-08 | Finished plans and the generated code graph left the tracked tree; specs stay. | The plans are built; the graph is rebuilt on demand. |
 | 2026-12-08 | This log replaced the answer log, and owner quotes left the tree and its history. | The repo is public. |
 | 2026-12-08 | The droplet login left the tree and its history; scripts read it from `~/.secrets`. | The repo is public. |

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# pre-push: no owner quotes, logins or named people reach a public remote. The checker
+# is the owner's shared ~/bin/public-leak-check (it does nothing for a private remote);
+# an intended-public hit is allowed with a regex line in a tracked .leak-allow file.
+# A missing checker warns and lets the push go. Install: scripts/install_hooks.sh
+if command -v public-leak-check >/dev/null 2>&1; then
+  public-leak-check pre-push "$1" "$2" || exit 1
+else
+  echo "pre-push: public-leak-check not on PATH; push NOT checked for private details" >&2
+fi

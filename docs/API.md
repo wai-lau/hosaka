@@ -9,9 +9,18 @@ float32 LE, 24 kHz, mono everywhere.
 `{"status": "ok"}` once both models are loaded and warmed.
 
 ## GET /v1/voices
-List of `{id, backend, source, description}`. `backend` is `kokoro` (presets) or
-`chatterbox` (cloneable library clips). `source` is `preset|recording|bake|kokoro`.
-`description` is a short blurb (preset character, or the bake prompt).
+List of `{id, backend, source, description, cb, cb_params, speed}`. `backend` is
+`kokoro` (presets), `chatterbox` (cloneable library clips), `piper` or `rvc` (character
+voices). `source` is `preset|recording|bake|kokoro|piper|rvc`. `description` is a short
+blurb (preset character, or the bake prompt).
+
+`cb` is true when generation runs through Chatterbox, so the `exaggeration`,
+`cfg_weight` and `temperature` knobs apply. For an RVC voice whose source is a
+Chatterbox clone, `cb_params` holds its default values for those knobs, and `speed` is
+an RVC voice's default output speed; both are null for other voices. A client preloads
+them when the voice is selected, so the knobs start at the character's defaults. Library
+clips used only as an RVC source (such as `charlie_cb`) are not listed. The REPL's
+`:voices` prints two columns: the name, then `cb` or `non-cb`.
 
 ## POST /v1/audio/speech
 Request body:

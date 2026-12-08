@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# pre-commit step (run by .pre-commit-config.yaml): staged added lines stay within the
+# line-length limits (100 characters, markdown table rows 160). The checker is the
+# owner's shared ~/bin/line-length-check; a missing checker warns and lets the commit go.
+if command -v line-length-check >/dev/null 2>&1; then
+  line-length-check || exit 1
+else
+  echo "pre-commit: line-length-check not on PATH; long lines NOT checked" >&2
+fi
