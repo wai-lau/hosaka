@@ -7,6 +7,7 @@ The design they led to is in `ARCHITECTURE.md`.
 |---|---|---|
 | 2026-12-08 | Finished plans and the generated code graph left the tracked tree; specs stay. | The plans are built; the graph is rebuilt on demand. |
 | 2026-12-08 | This log replaced the answer log, and owner quotes left the tree and its history. | The repo is public. |
+| 2026-12-08 | The droplet login left the tree and its history; scripts read it from `~/.secrets`. | The repo is public. |
 | 2026-12-07 | homo first stops an idle Qwen model server; a loaded model or live session still blocks. | An idle server's GPU lock kept Charlie out. |
 | 2026-11-27 | A TTS server that stays down goes to the fixer, which restarts it. | The server had been down with nothing noticing. |
 | 2026-11-26 | The remote mode strip offers lomo and homo only; it reads unavailable when the home box is down. | nicole is always on: there is no off mode. |

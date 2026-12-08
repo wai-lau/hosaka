@@ -7,12 +7,17 @@
 # the REPL :pron command), code is baked into the image, so it only reaches the
 # droplet on a rebuild. Run this after pushing such a change. Idempotent.
 #
-# Usage: scripts/update_glados_droplet.sh   (HOSAKA_DROPLET overrides the host)
+# Usage: scripts/update_glados_droplet.sh
+# The droplet login is not written in this repo: scripts/droplet_host.sh reads it
+# (HOSAKA_DROPLET, else DROPLET in ~/.secrets).
 set -euo pipefail
 
-DEST_HOST="${HOSAKA_DROPLET:-$DROPLET}"
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+# shellcheck source=droplet_host.sh
+. "$here/droplet_host.sh"
+DEST_HOST=$(droplet_host)
 
-# droplet-user owns /hosaka (plain git pull) but is not in the docker group: docker
+# The droplet user owns /hosaka (plain git pull) but is not in the docker group: docker
 # goes through its passwordless sudo.
 ssh "$DEST_HOST" 'set -e
   cd /hosaka && git pull --ff-only
