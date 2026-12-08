@@ -47,7 +47,11 @@ def create_gpu_mode_app(
     def _mode(action: str) -> dict:
         try:
             return {"mode": parse_mode(runner(action))}
-        except Exception as e:  # subprocess.CalledProcessError or anything else
+        except subprocess.CalledProcessError as e:
+            # the script's own stderr says why (e.g. Qwen holds the GPU); show that
+            msg = (e.stderr or "").strip() or str(e)
+            raise HTTPException(status_code=500, detail=msg[:200]) from e
+        except Exception as e:
             raise HTTPException(status_code=500, detail=str(e)[:200]) from e
 
     @app.get("/mode", dependencies=[Depends(require_token)])

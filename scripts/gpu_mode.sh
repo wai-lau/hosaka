@@ -67,6 +67,7 @@ nicole_only() {
 case "${1:-status}" in
   homo)
     [ "$(status)" = homo ] && { echo "already homo"; exit 0; }
+    release_idle_qwen_server
     refuse_if_qwen_holds_gpu || exit 1
     sudo systemctl stop ollama
     set_asked homo
