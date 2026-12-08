@@ -409,7 +409,11 @@ nicole-only server skips the startup `ollama stop` (only Charlie contends with
 the LLM), and a Charlie request answers 400 `backend unavailable: rvc (Charlie
 loads only in GPU mode homo)`. While Qwen holds the GPUs (`qwen_lock.sh`),
 `homo` is refused and the other modes run nicole only: `start_server.sh` sets
-`HOSAKA_CHARLIE=0 HOSAKA_GLADOS=0` then (the droplet serves GLaDOS). nicole fits
+`HOSAKA_CHARLIE=0 HOSAKA_GLADOS=0` then (the droplet serves GLaDOS). Qwen's
+model server keeps its lock while it lives, even with no model loaded, so `homo`
+first stops an idle one (`release_idle_qwen_server`: an `ollama-server` lock whose
+`/api/ps` lists no models); a loaded model or a live qwen session still blocks.
+A refused switch answers 500 with the script's stderr. nicole fits
 beside Qwen: measured 2026-11-27, Qwen's model leaves ~2.8 GB free on the GTX
 1660 and Kokoro takes ~0.8 GB (4.1 of 6.1 GB with both). Starting Qwen still
 stops hosaka-server; the `hosaka-health` user unit (`scripts/hosaka-health`,
