@@ -1,0 +1,14 @@
+# Decisions
+
+Owner decisions about this repo, newest first: when, what was decided, and why.
+The design they led to is in `ARCHITECTURE.md`.
+
+| When | Decision | Why |
+|---|---|---|
+| 2026-12-08 | Finished plans and the generated code graph left the tracked tree; specs stay. | The plans are built; the graph is rebuilt on demand. |
+| 2026-12-08 | This log replaced the answer log, and owner quotes left the tree and its history. | The repo is public. |
+| 2026-12-07 | homo first stops an idle Qwen model server; a loaded model or live session still blocks. | An idle server's GPU lock kept Charlie out. |
+| 2026-11-27 | A TTS server that stays down goes to the fixer, which restarts it. | The server had been down with nothing noticing. |
+| 2026-11-26 | The remote mode strip offers lomo and homo only; it reads unavailable when the home box is down. | nicole is always on: there is no off mode. |
+| 2026-11-25 | nicole stays loaded on the GTX 1660 in every GPU mode; only homo adds Charlie. | The reader voice stays on without holding the fast card. |
+| 2026-11-09 | Charlie (Chatterbox and RVC) stays whole on the RTX 5070 Ti. | Owner call; RVC also measured fine on the GTX 1660. |

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # hosaka-health: check the home TTS server every minute and send a down server to the fixer
-# (notify -F), which can restart hosaka-server on wsl. owner rule, 2026-11-27, after hosaka sat down with nothing noticing.
+# (notify -F), which can restart hosaka-server on wsl (owner rule, 2026-11-27: the fixer
+# restarts a down hosaka server too), after hosaka sat down with nothing noticing.
 #
 # nicole is meant to be up in every GPU mode, Qwen or not: while Qwen holds the GPUs
 # start_server.sh brings it up nicole-only (it fits on the GTX 1660 beside Qwen). So a server
@@ -34,7 +35,7 @@ activating_for() {
   echo $(( (now_us - ${t:-$now_us}) / 1000000 ))
 }
 
-fails=0 down_since= last_sent=0
+fails=0 down_since='' last_sent=0
 while true; do
   code=$(check)
   now=$(date +%s)
@@ -45,7 +46,7 @@ while true; do
       "$NOTIFY" -c alerts -p low -T white_check_mark -t "hosaka is back" \
         "The TTS server answers again after about $mins min down." || true
     fi
-    fails=0 down_since= last_sent=0
+    fails=0 down_since='' last_sent=0
   elif [ "$(activating_for)" -gt 0 ] && [ "$(activating_for)" -lt "$START_GRACE" ]; then
     : # a start in progress; give it time
   else
