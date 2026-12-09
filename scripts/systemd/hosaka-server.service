@@ -13,6 +13,12 @@
 [Unit]
 Description=hosaka TTS server (Kokoro + Chatterbox, GPU, 127.0.0.1:8123)
 After=default.target
+# A CUDA device-side assert poisons the context; the app shuts down
+# gracefully (clean exit), so Restart=on-failure would miss it. Use
+# Restart=always, bounded by a start-limit so a hard crash loop stops
+# instead of hammering the GPU forever.
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -21,7 +27,7 @@ WorkingDirectory=/home/wai/src/hosaka
 # resolve via the system ld.so.conf (WSL), no LD_LIBRARY_PATH needed.
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 ExecStart=/home/wai/src/hosaka/scripts/start_server.sh
-Restart=on-failure
+Restart=always
 RestartSec=5
 # Models load + warm on startup; allow time before considering it failed.
 TimeoutStartSec=180

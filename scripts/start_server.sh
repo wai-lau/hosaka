@@ -9,7 +9,7 @@
 #     bash scripts/start_server.sh
 #
 # exec (not a child) so systemd tracks the python process directly for clean
-# Restart=on-failure handling.
+# Restart= handling.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=qwen_lock.sh
