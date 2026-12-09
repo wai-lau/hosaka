@@ -45,3 +45,11 @@ def clamp_params(params: SpeechParams) -> SpeechParams:
         temperature=_clamp(params.temperature, 0.1, 2.0),
         speed=_clamp(params.speed, 0.5, 2.0),
     )
+
+
+def request_params(params: SpeechParams) -> dict:
+    """The clamped knobs the client actually sent. An unsent knob is left out, so the engine
+    falls back to the voice's tuned default (Charlie's source_params and speed) instead of the
+    generic SpeechParams value."""
+    clamped = clamp_params(params).model_dump()
+    return {k: v for k, v in clamped.items() if k in params.model_fields_set}

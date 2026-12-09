@@ -168,6 +168,21 @@ def test_request_speed_overrides_config_default():
     eng.close()
 
 
+def test_no_request_knobs_use_the_voices_tuned_defaults():
+    # The server passes only the knobs a client sent: none sent means the voice's pinned
+    # source_params and configured speed apply, not the generic SpeechParams values.
+    kok, cb = FakeSource(), FakeSource()
+    eng = RvcEngine({"kokoro": kok, "chatterbox": cb}, FAKE, voices=_voices(), knobs=dict(KNOBS))
+    list(eng.stream("Hi.", "cbvoice", {}))
+    assert cb.calls[0][2] == {"exaggeration": 0.7}
+    eng.close()
+    eng = _engine()
+    with pytest.raises(RvcSidecarError) as exc:
+        list(eng.stream("Hi.", "echo", {}))
+    assert json.loads(str(exc.value))["speed"] == 1.1
+    eng.close()
+
+
 def test_stream_surfaces_sidecar_error_and_stays_alive():
     eng = _engine()
     with pytest.raises(RvcSidecarError, match="boom"):

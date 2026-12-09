@@ -561,6 +561,29 @@ def test_ws_bad_json_or_binary_frame_sends_error_and_stays_open(tmp_path):
         assert len(_drain_ws(ws)) > 0
 
 
+class ParamsSpy(FakeEngine):
+    def __init__(self):
+        self.seen = []
+
+    def stream(self, text, voice, params):
+        self.seen.append(params)
+        yield from super().stream(text, voice, params)
+
+
+def test_unsent_knobs_do_not_reach_the_engine(tmp_path):
+    # Unsent knobs stay out, so an engine falls back to the voice's tuned defaults.
+    spy = ParamsSpy()
+    client = TestClient(
+        create_app(EngineRegistry(kokoro=spy), VoiceLibrary(tmp_path / "v"), do_warmup=False)
+    )
+    body = {"input": "Hi.", "backend": "kokoro", "voice": "nicole"}
+    assert client.post("/v1/audio/speech", json=body).status_code == 200
+    with client.websocket_connect("/v1/audio/stream") as ws:
+        ws.send_json({**body, "params": {"speed": 1.2}})
+        _drain_ws(ws)
+    assert spy.seen == [{}, {"speed": 1.2}]
+
+
 def test_ws_multiple_utterances_one_connection(tmp_path):
     client, _ = _client(tmp_path)
     with client.websocket_connect("/v1/audio/stream") as ws:

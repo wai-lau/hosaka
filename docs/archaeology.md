@@ -5,6 +5,7 @@ The design they led to is in `ARCHITECTURE.md`.
 
 | When | Decision | Why |
 |---|---|---|
+| 2026-12-09 | A request that leaves out a voice knob gets that voice's tuned default. | Clients that sent no knobs got generic values, not Charlie's. |
 | 2026-12-08 | Agent rules load by need: a core CLAUDE.md, path-scoped rules, procedures as skills. | The core file loads in full every session. |
 | 2026-12-08 | Commits are checked for line length, and pushes for private details. | Owner rules for every repo; this one is public. |
 | 2026-12-08 | Finished plans and the generated code graph left the tracked tree; specs stay. | The plans are built; the graph is rebuilt on demand. |

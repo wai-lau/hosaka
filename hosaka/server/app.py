@@ -27,7 +27,7 @@ from hosaka.config import (
 from hosaka.lexicon import Lexicon
 from hosaka.library import VoiceLibrary
 from hosaka.normalize import normalize_times
-from hosaka.schemas import SpeechRequest, VoiceInfo, clamp_params
+from hosaka.schemas import SpeechRequest, VoiceInfo, request_params
 from hosaka.server.engines.base import EngineRegistry
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"  # bundled browser client
@@ -399,7 +399,7 @@ def create_app(
         await _admit_or(busy)
         lease = _SlotLease(gpu_queue)
         try:
-            params = clamp_params(req.params).model_dump()
+            params = request_params(req.params)
             fragments = _fragments_for(req.backend, lexicon.apply(normalize_times(req.input)))
             body = _pcm_frames(engine, req.voice, params, fragments, gpu_queue, lease)
         except BaseException:
@@ -447,7 +447,7 @@ def create_app(
                     continue
                 lease = _SlotLease(gpu_queue)
                 try:
-                    params = clamp_params(req.params).model_dump()
+                    params = request_params(req.params)
                     fragments = _fragments_for(
                         req.backend, lexicon.apply(normalize_times(req.input))
                     )

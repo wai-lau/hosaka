@@ -1,4 +1,4 @@
-from hosaka.schemas import SpeechParams, SpeechRequest, clamp_params
+from hosaka.schemas import SpeechParams, SpeechRequest, clamp_params, request_params
 
 
 def test_request_defaults():
@@ -21,3 +21,10 @@ def test_clamp_bounds_values():
 def test_clamp_leaves_valid_values():
     p = SpeechParams(exaggeration=0.6, cfg_weight=0.4, temperature=0.8, speed=1.1)
     assert clamp_params(p) == p
+
+
+def test_request_params_keeps_only_sent_knobs():
+    # No params sent: nothing reaches the engine, so the voice's tuned defaults apply.
+    assert request_params(SpeechRequest(input="hi").params) == {}
+    sent = SpeechRequest(input="hi", params={"speed": 9.0, "temperature": 1.1}).params
+    assert request_params(sent) == {"speed": 2.0, "temperature": 1.1}  # clamped, rest unset

@@ -27,12 +27,16 @@ Request body:
 ```json
 {
   "input": "text to speak",
-  "backend": "kokoro | chatterbox",
-  "voice": "af_heart | <library voice id>",
+  "backend": "piper | kokoro | chatterbox | rvc",
+  "voice": "glados | nicole | charlie | <library voice id>",
   "params": {"exaggeration": 0.5, "cfg_weight": 0.4,
              "temperature": 0.8, "speed": 1.0}
 }
 ```
+`backend` and `voice` default to `piper` / `glados`. Every `params` knob is optional and
+clamped to its range. A knob left out takes the voice's tuned default (for Charlie, its
+Chatterbox values and speed from `/v1/voices`); for a voice with none, the values shown
+above. A knob that is sent always wins.
 Response: `200`, `Content-Type: application/octet-stream` — a chunked stream of
 raw float32 LE PCM (24 kHz mono). Concatenate chunks and play, or pipe to a PCM
 player. `400` for an unknown backend/voice. `503` only when the request queue is
