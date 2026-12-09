@@ -7,6 +7,7 @@ Auth: every route requires `Authorization: Bearer $GPU_MODE_TOKEN`. The primary
 boundary is loopback + the SSH tunnel; the token is defense-in-depth on the
 tunnel hop."""
 
+import hmac
 import os
 import subprocess
 from collections.abc import Callable
@@ -41,7 +42,8 @@ def create_gpu_mode_app(
 
     def require_token(authorization: str | None = Header(default=None)):
         expected = f"Bearer {token}"
-        if not token or authorization != expected:
+        got = (authorization or "").encode()
+        if not token or not hmac.compare_digest(got, expected.encode()):
             raise HTTPException(status_code=401, detail="Unauthorized")
 
     def _mode(action: str) -> dict:
