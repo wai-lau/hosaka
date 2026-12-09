@@ -6,11 +6,12 @@ import subprocess
 from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from hosaka.auth import bearer_ok
 from hosaka.chunking import pause_ms, split_fragments
 from hosaka.config import (
     CHATTERBOX_MAX_CHARS,
@@ -291,7 +292,10 @@ def create_app(
     library: VoiceLibrary,
     do_warmup: bool = True,
     max_queue: int = MAX_QUEUE,
+    token: str | None = None,
 ) -> FastAPI:
+    """token: the bearer token every route but /health and /app/ requires ("" admits no one).
+    None turns auth off: tests, and the droplet's GLaDOS container (docker network only)."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -311,11 +315,28 @@ def create_app(
     app.state.gpu_queue = gpu_queue  # observable for tests / diagnostics
     lexicon = Lexicon(LEXICON_PATH)
 
+    def require_token(authorization: str | None = Header(default=None)):
+        if token is not None and not bearer_ok(authorization, token):
+            raise HTTPException(status_code=401, detail="Unauthorized")
+
+    def ws_subprotocol(ws: WebSocket) -> str | None:
+        """Check a socket's token before accept: the Authorization header, or (a browser
+        cannot set headers) a "bearer.<token>" subprotocol, which accept must echo.
+        Returns the subprotocol to echo; raises PermissionError when not allowed."""
+        if token is None or bearer_ok(ws.headers.get("authorization"), token):
+            return None
+        for proto in ws.scope.get("subprotocols") or []:
+            if proto.startswith("bearer.") and bearer_ok(f"Bearer {proto[7:]}", token):
+                return proto
+        raise PermissionError
+
+    auth = [Depends(require_token)]
+
     @app.get("/health")
     def health():
         return {"status": "ok"}
 
-    @app.get("/v1/voices")
+    @app.get("/v1/voices", dependencies=auth)
     def voices():
         out = []
         if registry.kokoro is not None:
@@ -387,7 +408,7 @@ def create_app(
             raise
         return True
 
-    @app.post("/v1/audio/speech")
+    @app.post("/v1/audio/speech", dependencies=auth)
     async def speech(req: SpeechRequest):
         engine, err = _resolve(registry, library, req.backend, req.voice)
         if err:
@@ -419,7 +440,12 @@ def create_app(
         # {"type":"end"}. A malformed/unknown/over-cap request gets a
         # {"type":"error"} and leaves the socket open for the next utterance.
         # Admission, queueing and GPU serialization are shared with HTTP.
-        await ws.accept()
+        try:
+            subprotocol = ws_subprotocol(ws)
+        except PermissionError:
+            await ws.close(code=1008)  # before accept: the handshake gets a 403
+            return
+        await ws.accept(subprotocol=subprotocol)
         try:
             while True:
                 try:
@@ -468,7 +494,7 @@ def create_app(
         except WebSocketDisconnect:
             pass
 
-    @app.post("/shutdown")
+    @app.post("/shutdown", dependencies=auth)
     def shutdown():
         _do_shutdown()
         return {"status": "stopping"}

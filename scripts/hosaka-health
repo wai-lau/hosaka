@@ -17,7 +17,7 @@ here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 # shellcheck source=qwen_lock.sh
 . "$here/qwen_lock.sh"   # only to tell the fixer whether Qwen is on
 
-URL=${HOSAKA_HEALTH_URL:-http://127.0.0.1:8123/v1/voices}
+URL=${HOSAKA_HEALTH_URL:-http://127.0.0.1:8123/health}  # the one route open without the token
 NOTIFY=${HOSAKA_HEALTH_NOTIFY:-$HOME/bin/notify}
 EVERY=${HOSAKA_HEALTH_EVERY:-60}
 DOWN_CHECKS=${HOSAKA_HEALTH_DOWN_CHECKS:-2}

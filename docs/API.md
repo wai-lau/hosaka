@@ -5,8 +5,18 @@ Base URL: `http://127.0.0.1:8123` (loopback only). Also reachable remotely as th
 the WebSocket over an SSH tunnel and gates it behind that app's auth. PCM is
 float32 LE, 24 kHz, mono everywhere.
 
+## Auth
+Every route except `/health` and the `/app/` page needs the gpu-mode token, the
+`GPU_MODE_TOKEN` in `~/.config/hosaka/gpu-mode.env` (an environment variable of the same
+name wins). Send `Authorization: Bearer <token>`. Without it, HTTP routes answer `401`
+and the WebSocket handshake is refused. A browser can't set headers on a WebSocket, so it
+can send the subprotocol `bearer.<token>` instead. The server checks the token in constant
+time. With no token configured, every call gets `401`. The REPL, the scripts and exec-fn
+read the token from the same places (`hosaka/auth.py`).
+
 ## GET /health
-`{"status": "ok"}` once both models are loaded and warmed.
+`{"status": "ok"}` once the models are loaded and warmed. Open without a token, so
+health checks need no secret.
 
 ## GET /v1/voices
 List of `{id, backend, source, description, cb, cb_params, speed}`. `backend` is
@@ -57,7 +67,8 @@ GPU serialization as the HTTP route.
 ## GET /app/
 A bundled browser demo client — voice dropdown (with descriptions), param
 sliders, and an AudioWorklet PCM player driving the WebSocket. Reference /
-local-test UI; same-origin, so no CORS needed.
+local-test UI; same-origin, so no CORS needed. Open it as `/app/#token=<token>`: the page
+reads the token from the URL fragment, which the browser never sends to the server.
 
 ## POST /shutdown
-Signals the server process to exit (used by the REPL `:quit --stop`).
+Signals the server process to exit (used by the REPL `:quit --stop`). Needs the token.

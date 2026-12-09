@@ -27,7 +27,8 @@ if [ "$ok" != 1 ]; then echo "SERVER NOT HEALTHY"; tail -20 /tmp/hosaka_server.l
 echo "=== /v1/voices ==="
 .venv-server/bin/python - <<PY
 import httpx
-for v in httpx.get("$BASE/v1/voices").json():
+from hosaka.auth import auth_headers, load_token
+for v in httpx.get("$BASE/v1/voices", headers=auth_headers(load_token())).json():
     print(" ", v["id"], v["backend"], v["source"])
 PY
 
@@ -35,6 +36,7 @@ play() {  # backend voice text
   echo "=== speak [$1 / $2] ==="
   .venv-server/bin/python - "$1" "$2" "$3" <<'PY'
 import sys, httpx
+from hosaka.auth import auth_headers, load_token
 backend, voice, text = sys.argv[1], sys.argv[2], sys.argv[3]
 body = {"input": text, "backend": backend, "voice": voice, "stream": True}
 n = 0
@@ -43,7 +45,7 @@ pac = subprocess.Popen(["pacat","--raw","--rate=24000","--channels=1",
                         "--format=float32le","--latency-msec=50"],
                        stdin=subprocess.PIPE, bufsize=0)
 with httpx.stream("POST", "http://127.0.0.1:8123/v1/audio/speech",
-                  json=body, timeout=None) as r:
+                  json=body, headers=auth_headers(load_token()), timeout=None) as r:
     print("  status", r.status_code)
     for chunk in r.iter_bytes():
         if chunk:
@@ -59,7 +61,11 @@ play piper glados "Oh. It's you. The neural voice subsystem is, regrettably, fun
 play rvc charlie "Hi there! I'm Charlie, and I really believe everyone deserves a second chance."
 
 echo "=== shutdown ==="
-.venv-server/bin/python -c "import httpx; httpx.post('$BASE/shutdown',timeout=2)" 2>/dev/null
+.venv-server/bin/python - <<PY 2>/dev/null
+import httpx
+from hosaka.auth import auth_headers, load_token
+httpx.post("$BASE/shutdown", headers=auth_headers(load_token()), timeout=2)
+PY
 sleep 2
 kill $SRV 2>/dev/null
 echo "SMOKE_DONE"

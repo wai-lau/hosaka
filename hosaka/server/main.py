@@ -1,6 +1,7 @@
 import os
 
 from hosaka import charlie_state
+from hosaka.auth import TOKEN_FILE, load_token
 from hosaka.cache import SourceCache
 from hosaka.config import (
     ENGINE_GPU,
@@ -109,4 +110,9 @@ _registry = EngineRegistry(
     piper=_make_piper() if os.environ.get("HOSAKA_GLADOS", "1") == "1" else None,
     rvc=_make_rvc({"kokoro": _kokoro, "chatterbox": _chatterbox}) if _charlie else None,
 )
-app = create_app(_registry, _library, do_warmup=True)
+# Every route but /health needs the gpu-mode token (owner rule, 2026-12-09); no token found
+# means every call gets 401, never an open server.
+_token = load_token()
+if not _token:
+    print(f"hosaka: no GPU_MODE_TOKEN in the environment or {TOKEN_FILE}: every call gets 401")
+app = create_app(_registry, _library, do_warmup=True, token=_token)

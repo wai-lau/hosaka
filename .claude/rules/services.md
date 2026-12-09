@@ -40,7 +40,8 @@ it / startup", "GPU-mode arbiter service" and "Remote / web access".
   `systemctl start/stop ollama`. Nothing wider.
 - `hosaka-tunnel.service` reverse-forwards ports 8123 and 8124 to the droplet
   (`172.17.0.1`), where exec-fn proxies them: the TTS for remote use, and the owner's
-  mode toggle.
+  mode toggle. Both need the token in `~/.config/hosaka/gpu-mode.env` (8123: every route
+  but `/health`); a new client reads it with `hosaka/auth.py` or, in exec-fn, `GPU_MODE_TOKEN`.
 - **GLaDOS on the droplet:** the CPU-only `hosaka-piper:latest` container
   (`Dockerfile.piper`, no torch, the GLaDOS `.onnx` baked in) runs
   `hosaka.server.main_piper:app` on port 8123. Code is baked into the image, so it

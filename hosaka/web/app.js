@@ -11,6 +11,10 @@ let ctx = null; // AudioContext
 let node = null; // AudioWorkletNode (pcm-player)
 let ws = null; // WebSocket
 let gain = 1.0; // client playback gain
+// The server's token (every route but /health needs it): open the page as
+// /app/#token=<GPU_MODE_TOKEN>. The fragment never reaches the server or its logs.
+const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
 const PARAM_IDS = ["exaggeration", "cfg_weight", "temperature", "speed"];
 
@@ -18,7 +22,7 @@ async function loadVoices() {
   const sel = $("voice");
   let voices;
   try {
-    voices = await (await fetch("/v1/voices")).json();
+    voices = await (await fetch("/v1/voices", { headers: authHeaders })).json();
   } catch {
     sel.innerHTML = '<option value="af_heart">af_heart</option>';
     return;
@@ -95,7 +99,11 @@ async function ensureAudio() {
 function openSocket() {
   return new Promise((resolve, reject) => {
     const scheme = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${scheme}://${location.host}/v1/audio/stream`);
+    // A browser cannot set headers on a socket: the token rides as a subprotocol.
+    ws = new WebSocket(
+      `${scheme}://${location.host}/v1/audio/stream`,
+      token ? [`bearer.${token}`] : [],
+    );
     ws.binaryType = "arraybuffer";
     ws.onopen = () => {
       setStatus("connected");

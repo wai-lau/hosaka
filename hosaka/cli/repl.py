@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx
 
 from hosaka.audio import make_player
+from hosaka.auth import auth_headers, load_token
 from hosaka.cli.replcmd import parse_line
 from hosaka.config import (
     DATA_DIR,
@@ -26,6 +27,11 @@ from hosaka.lexicon import add_entry, load_map, remove_entry
 from hosaka.library import VoiceLibrary
 
 HISTORY_FILE = DATA_DIR / "repl_history"
+
+
+def _auth() -> dict[str, str]:
+    """The server's bearer token header (every route but /health needs it)."""
+    return auth_headers(load_token())
 
 
 def _server_up() -> bool:
@@ -172,7 +178,7 @@ def _voice_meta(name, fallback):
     its default output tempo (or None), both used to preload the REPL knobs so
     they round-trip the character until tuned."""
     try:
-        for v in httpx.get(f"{SERVER_URL}/v1/voices", timeout=2.0).json():
+        for v in httpx.get(f"{SERVER_URL}/v1/voices", headers=_auth(), timeout=2.0).json():
             if v["id"] == name:
                 return v["backend"], v.get("cb_params"), v.get("speed")
     except Exception:
@@ -183,7 +189,9 @@ def _voice_meta(name, fallback):
 def _speak(player, backend, voice, params, text):
     body = {"input": text, "backend": backend, "voice": voice, "params": params, "stream": True}
     try:
-        with httpx.stream("POST", f"{SERVER_URL}/v1/audio/speech", json=body, timeout=None) as r:
+        with httpx.stream(
+            "POST", f"{SERVER_URL}/v1/audio/speech", json=body, headers=_auth(), timeout=None
+        ) as r:
             if r.status_code != 200:
                 print(f"[server {r.status_code}] {r.read().decode(errors='ignore')}")
                 return
@@ -298,7 +306,7 @@ def main():
                         if removed:
                             _push_lexicon()
                 elif a.kind == "voices":
-                    for v in httpx.get(f"{SERVER_URL}/v1/voices").json():
+                    for v in httpx.get(f"{SERVER_URL}/v1/voices", headers=_auth()).json():
                         print(f"  {v['id']:20s} {'cb' if v.get('cb') else 'non-cb'}")
                 elif a.kind == "status":
                     print(f"  voice   {voice}  ({backend})")
@@ -328,7 +336,7 @@ def main():
                 elif a.kind in ("quit", "quit_stop"):
                     if a.kind == "quit_stop":
                         try:
-                            httpx.post(f"{SERVER_URL}/shutdown", timeout=1.0)
+                            httpx.post(f"{SERVER_URL}/shutdown", headers=_auth(), timeout=1.0)
                         except Exception:
                             pass
                     break
