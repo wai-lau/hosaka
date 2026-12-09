@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import signal
 import subprocess
@@ -421,7 +422,11 @@ def create_app(
         await ws.accept()
         try:
             while True:
-                msg = await ws.receive_json()
+                try:
+                    msg = json.loads(await ws.receive_text())
+                except (KeyError, TypeError, ValueError):  # a binary frame, or not JSON
+                    await ws.send_json({"type": "error", "detail": "expected a JSON text frame"})
+                    continue
                 if not isinstance(msg, dict):
                     await ws.send_json({"type": "error", "detail": "expected a JSON object"})
                     continue

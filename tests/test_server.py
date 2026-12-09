@@ -550,6 +550,17 @@ def test_ws_unknown_voice_sends_error_and_stays_open(tmp_path):
         assert len(_drain_ws(ws)) > 0
 
 
+def test_ws_bad_json_or_binary_frame_sends_error_and_stays_open(tmp_path):
+    client, _ = _client(tmp_path)
+    with client.websocket_connect("/v1/audio/stream") as ws:
+        ws.send_text("{not json")
+        assert ws.receive_json()["type"] == "error"
+        ws.send_bytes(b"\x00\x01")
+        assert ws.receive_json()["type"] == "error"
+        ws.send_json({"input": "hi", "backend": "kokoro", "voice": "nicole"})
+        assert len(_drain_ws(ws)) > 0
+
+
 def test_ws_multiple_utterances_one_connection(tmp_path):
     client, _ = _client(tmp_path)
     with client.websocket_connect("/v1/audio/stream") as ws:
