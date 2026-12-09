@@ -8,9 +8,10 @@
 # that does not answer is always a fault. Starting Qwen stops hosaka-server; this is what brings
 # nicole back.
 #
-# Down = DOWN_CHECKS failed checks in a row. A unit still "activating" is
-# a start in progress (a cold start has taken 6 min) and is not counted until START_GRACE has
-# passed. Still down: sent again every 30 min. Back up: one quiet note.
+# Down = DOWN_CHECKS failed checks in a row. A unit that started less than START_GRACE ago is
+# a start in progress (a cold start has taken 6 min) and is not counted: the unit is
+# Type=simple, so it shows "active" while the models still load. Still down: sent again
+# every 30 min. Back up: one quiet note.
 set -uo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 # shellcheck source=qwen_lock.sh
@@ -26,9 +27,9 @@ UNIT=hosaka-server
 
 check() { curl -s -o /dev/null -w '%{http_code}' -m 10 "$URL"; }
 unit_state() { systemctl --user is-active "$UNIT" 2>/dev/null; }
-# Seconds the unit has been activating (0 when it is not).
-activating_for() {
-  [ "$(unit_state)" = activating ] || { echo 0; return; }
+# Seconds since the unit last started (0 when it is not activating or active).
+started_for() {
+  case $(unit_state) in activating | active) ;; *) echo 0; return ;; esac
   local t now_us
   t=$(systemctl --user show -p InactiveExitTimestampMonotonic --value "$UNIT")
   now_us=$(awk '{printf "%d", $1 * 1000000}' /proc/uptime)
@@ -47,7 +48,7 @@ while true; do
         "The TTS server answers again after about $mins min down." || true
     fi
     fails=0 down_since='' last_sent=0
-  elif [ "$(activating_for)" -gt 0 ] && [ "$(activating_for)" -lt "$START_GRACE" ]; then
+  elif up=$(started_for) && [ "$up" -gt 0 ] && [ "$up" -lt "$START_GRACE" ]; then
     : # a start in progress; give it time
   else
     fails=$((fails + 1))
