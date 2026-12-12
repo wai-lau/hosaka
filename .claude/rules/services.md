@@ -31,9 +31,11 @@ it / startup", "GPU-mode arbiter service" and "Remote / web access".
   from `$XDG_STATE_HOME/hosaka/charlie` (`hosaka/charlie_state.py`), so a switch in or
   out of homo restarts the server. lomo is nicole-only with ollama untouched; the last
   mode asked for is kept in `$XDG_STATE_HOME/hosaka/gpu-mode` so status can report it.
-- While Qwen holds the GPUs (`scripts/qwen_lock.sh`) homo is refused and the server
-  starts nicole-only (no Charlie, no GLaDOS: the droplet serves GLaDOS); nicole fits on
-  the GTX 1660 beside Qwen. An idle Qwen server with no model loaded is stopped first.
+- The 5070 Ti holds one of Charlie or a Qwen model (`scripts/qwen_lock.sh`). homo first
+  unloads Qwen's model (its server stays up, idle) and is refused if it will not unload.
+  While a Qwen model is loaded the server starts nicole-only (no Charlie, no GLaDOS: the
+  droplet serves GLaDOS); nicole fits on the GTX 1660 beside Qwen. Qwen locks alone and
+  an idle Qwen server do not count.
 - `hosaka-health.service` (`scripts/hosaka-health`) sends a down server to the fixer
   (`notify -F`), which restarts it.
 - Ollama is a system unit, so `deploy/gpu-mode.sudoers` grants NOPASSWD for exactly

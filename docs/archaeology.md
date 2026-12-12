@@ -5,6 +5,7 @@ The design they led to is in `ARCHITECTURE.md`.
 
 | When | Decision | Why |
 |---|---|---|
+| 2026-12-11 | One model on the 5070 Ti, the last used stays: homo unloads a loaded Qwen model. | Qwen now keeps its server and sessions up all the time. |
 | 2026-12-09 | Every TTS route but `/health` needs the gpu-mode token, `/shutdown` included. | The tunnel published the server to the droplet's docker network with no auth. |
 | 2026-12-09 | A request that leaves out a voice knob gets that voice's tuned default. | Clients that sent no knobs got generic values, not Charlie's. |
 | 2026-12-08 | Agent rules load by need: a core CLAUDE.md, path-scoped rules, procedures as skills. | The core file loads in full every session. |

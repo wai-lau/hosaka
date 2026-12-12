@@ -13,6 +13,8 @@ import subprocess
 import textwrap
 from pathlib import Path
 
+from tests.test_qwen_lock import fake_curl
+
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "gpu_mode.sh"
 
 
@@ -64,6 +66,7 @@ def _run(tmp_path, bindir, arg):
         "PATH": f"{bindir}:/usr/bin:/bin",
         "HOME": str(tmp_path / "home"),
         "XDG_STATE_HOME": str(tmp_path / "xdg"),
+        "QWEN_UNLOAD_TIMEOUT": "2",
     }
     return subprocess.run([str(SCRIPT), arg], capture_output=True, text=True, env=env)
 
@@ -174,14 +177,55 @@ def test_homo_from_down_server_starts_it(tmp_path):
     assert _run(tmp_path, bindir, "status").stdout.strip() == "homo"
 
 
-def test_homo_refused_while_qwen_holds_gpu(tmp_path):
+def test_homo_goes_on_beside_a_qwen_session_lock(tmp_path):
+    # Qwen's sessions run permanently; only a loaded model holds the 5070 Ti.
     bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="off")
     _qwen_lock(tmp_path)
     r = _run(tmp_path, bindir, "homo")
-    assert r.returncode != 0
-    assert "qwen" in r.stderr
-    assert _log(tmp_path) == ""
-    assert _charlie(tmp_path) == "off"
+    assert r.returncode == 0, r.stderr
+    assert "restart hosaka-server charlie=on" in _log(tmp_path)
+
+
+def _qwen_server(tmp_path, bindir, sticky: bool) -> subprocess.Popen:
+    """A live Qwen ollama server with a model loaded (see tests/test_qwen_lock.py)."""
+    fake_curl(bindir, tmp_path, '{"models":[{"name":"qwen3:30b"}]}', sticky)
+    srv = subprocess.Popen(
+        ["sleep", "30"], env={"PATH": "/usr/bin:/bin", "OLLAMA_HOST": "127.0.0.1:1"}
+    )
+    d = tmp_path / "xdg" / "qwen" / "locks"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / str(srv.pid)).write_text("ollama-server\n")
+    return srv
+
+
+def test_homo_unloads_qwen_model_then_loads_charlie(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="off")
+    srv = _qwen_server(tmp_path, bindir, sticky=False)
+    try:
+        r = _run(tmp_path, bindir, "homo")
+        assert r.returncode == 0, r.stderr
+        gen = (tmp_path / "generate.log").read_text()
+        assert '"model":"qwen3:30b"' in gen and '"keep_alive":0' in gen
+        assert "restart hosaka-server charlie=on" in _log(tmp_path)
+        assert _charlie(tmp_path) == "on"
+        assert srv.poll() is None  # Qwen's server stays up, idle
+    finally:
+        srv.kill()
+        srv.wait()
+
+
+def test_homo_refused_when_qwen_model_never_unloads(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="off")
+    srv = _qwen_server(tmp_path, bindir, sticky=True)
+    try:
+        r = _run(tmp_path, bindir, "homo")
+        assert r.returncode == 1
+        assert "qwen" in r.stderr
+        assert _log(tmp_path) == ""
+        assert _charlie(tmp_path) == "off"
+    finally:
+        srv.kill()
+        srv.wait()
 
 
 def test_emo_drops_charlie_keeps_nicole_then_starts_ollama(tmp_path):

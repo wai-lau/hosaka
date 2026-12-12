@@ -20,10 +20,11 @@
 #
 # Charlie is chosen at server start from $XDG_STATE_HOME/hosaka/charlie
 # (hosaka/charlie_state.py), so a switch writes that file and restarts
-# hosaka-server (nicole blips for the restart). While Qwen holds the GPUs
-# (scripts/qwen_lock.sh) Charlie cannot load: homo is refused, and the other
-# modes run nicole-only (start_server.sh forces Charlie and GLaDOS off then;
-# nicole fits on the GTX 1660 beside Qwen).
+# hosaka-server (nicole blips for the restart). The 5070 Ti holds one of Charlie
+# or a Qwen model (scripts/qwen_lock.sh): homo first unloads Qwen's model (its
+# server stays up, idle) and is refused if the model will not unload. While a
+# Qwen model is loaded the server starts nicole-only (start_server.sh forces
+# Charlie and GLaDOS off then; nicole fits on the GTX 1660 beside Qwen).
 set -euo pipefail
 here=$(dirname "$0")
 # shellcheck source=qwen_lock.sh
@@ -36,7 +37,8 @@ ollama_active()  { [ "$(systemctl is-active ollama 2>/dev/null)" = active ]; }
 hosaka_active()  { [ "$(systemctl --user is-active hosaka-server 2>/dev/null)" = active ]; }
 charlie_flag()   { [ "$(cat "$state" 2>/dev/null)" = on ]; }
 # The flag says what the next start loads, not what the running server did: start_server.sh
-# forces HOSAKA_CHARLIE=0 under a Qwen lock and leaves the flag on. The server's own env wins.
+# forces HOSAKA_CHARLIE=0 while a Qwen model is loaded and leaves the flag on. The server's
+# own env wins.
 charlie_loaded() {
   hosaka_active || return 1
   local pid env
@@ -76,8 +78,7 @@ nicole_only() {
 case "${1:-status}" in
   homo)
     [ "$(status)" = homo ] && { echo "already homo"; exit 0; }
-    release_idle_qwen_server
-    refuse_if_qwen_holds_gpu || exit 1
+    unload_qwen_models || exit 1
     sudo systemctl stop ollama
     set_asked homo
     set_charlie on

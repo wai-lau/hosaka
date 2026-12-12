@@ -407,13 +407,16 @@ alone. Loading and freeing Chatterbox in-process was rejected: torch keeps
 freed VRAM cached and the GPU queue/watchdog would have to drain around it. A
 nicole-only server skips the startup `ollama stop` (only Charlie contends with
 the LLM), and a Charlie request answers 400 `backend unavailable: rvc (Charlie
-loads only in GPU mode homo)`. While Qwen holds the GPUs (`qwen_lock.sh`),
-`homo` is refused and the other modes run nicole only: `start_server.sh` sets
-`HOSAKA_CHARLIE=0 HOSAKA_GLADOS=0` then (the droplet serves GLaDOS). Qwen's
-model server keeps its lock while it lives, even with no model loaded, so `homo`
-first stops an idle one (`release_idle_qwen_server`: an `ollama-server` lock whose
-`/api/ps` lists no models); a loaded model or a live qwen session still blocks.
-A refused switch answers 500 with the script's stderr. nicole fits
+loads only in GPU mode homo)`. The 5070 Ti holds one of Charlie or a Qwen
+model, and the most recently used one stays (`qwen_lock.sh`). Qwen keeps its
+model server and sessions up all the time, so only a loaded model counts: a live
+`ollama-server` lock whose `/api/ps` lists a model. `homo` first unloads it
+(`unload_qwen_models`: `/api/generate` with `keep_alive` 0, which waits behind a
+reply in progress, then up to 300 s for `/api/ps` to empty); Qwen's server stays
+up idle and reloads on its next request. While a Qwen model is loaded the server
+starts nicole only: `start_server.sh` sets `HOSAKA_CHARLIE=0 HOSAKA_GLADOS=0`
+then (the droplet serves GLaDOS). If the model will not unload, `homo` is
+refused; a refused switch answers 500 with the script's stderr. nicole fits
 beside Qwen: measured 2026-11-27, Qwen's model leaves ~2.8 GB free on the GTX
 1660 and Kokoro takes ~0.8 GB (4.1 of 6.1 GB with both). Starting Qwen still
 stops hosaka-server; the `hosaka-health` user unit (`scripts/hosaka-health`,
