@@ -6,12 +6,14 @@ clone voices; design new voices from a text description.
 
 ## Shape
 
-Read left to right: voice data is authored, an engine renders PCM, the
+Read top to bottom: voice data is authored, an engine renders PCM, the
 server fans it to clients, clients play it. Solid arrows are that forward
 audio flow; dotted arrows are the speech requests that travel back upstream.
 
 ```mermaid
-flowchart LR
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false},
+  "themeCSS": ".edgeLabel rect {opacity: 1}"}}%%
+flowchart TD
     bake["bake CLI<br/>(hosaka.cli.bake, isolated venv)"]
     library[("voice library<br/>~/.local/share/hosaka/voices")]
     pmodels[("piper models<br/>~/.local/share/hosaka/piper")]
@@ -30,7 +32,7 @@ flowchart LR
     linux(["native-Linux speakers"])
     browser(["browser audio<br/>(AudioWorklet)"])
 
-    %% forward: audio production pipeline, all left-to-right
+    %% forward: audio production pipeline, all top-down
     bake -->|"Parler → seed.wav"| library
     library -->|"reference WAV"| chatter
     kokoro -->|"PCM"| server
