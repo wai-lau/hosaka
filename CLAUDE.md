@@ -66,8 +66,8 @@ run, Python at the next server restart.
 
 - Never spawn a second server on `127.0.0.1:8123`: the unit owns the port, and a spawn
   that races it orphans and squats the port.
-- nicole is always on. Only GPU mode homo loads Charlie, and a switch in or out of homo
-  restarts the server.
+- nicole is always on. Only GPU mode homo loads Charlie; a switch loads or drops it
+  inside the running server.
 - Code baked into the droplet's GLaDOS image (`normalize.py`, `main_piper.py`,
   `Dockerfile.piper`) reaches it only on a rebuild: after pushing such a change, run
   `scripts/update_glados_droplet.sh`.

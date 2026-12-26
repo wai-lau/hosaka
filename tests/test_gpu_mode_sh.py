@@ -5,9 +5,11 @@
 #   homo -> Charlie loaded, ollama off
 #   emo  -> ollama on, Charlie not loaded
 #   idle -> ollama off, Charlie not loaded
-# Charlie is chosen at server start from the state file
-# $XDG_STATE_HOME/hosaka/charlie ("on"/"off"), so a switch rewrites the file and
-# restarts hosaka-server.
+# The state file $XDG_STATE_HOME/hosaka/charlie ("on"/"off") picks Charlie at server
+# start. A switch rewrites it, then asks the running server to load or drop Charlie in
+# place (POST /charlie/on|off), so nicole never stops. The script needs the gpu-mode
+# token for that; with none (every test above "in place" below) it restarts the server,
+# as it did before the in-place switch existed.
 import os
 import subprocess
 import textwrap
@@ -61,12 +63,15 @@ def _fake_bin(tmp_path: Path, ollama: str, hosaka: str, charlie: str | None = No
     return bindir
 
 
-def _run(tmp_path, bindir, arg):
+def _run(tmp_path, bindir, arg, **extra):
     env = {
         "PATH": f"{bindir}:/usr/bin:/bin",
         "HOME": str(tmp_path / "home"),
         "XDG_STATE_HOME": str(tmp_path / "xdg"),
         "QWEN_UNLOAD_TIMEOUT": "2",
+        # Never the real server on 8123: a test that sends a token talks to fake_server.
+        "HOSAKA_URL": "http://hosaka.test",
+        **extra,
     }
     return subprocess.run([str(SCRIPT), arg], capture_output=True, text=True, env=env)
 
@@ -124,9 +129,9 @@ def test_status_mixed(tmp_path):
     assert _run(tmp_path, bindir, "status").stdout.strip() == "mixed"
 
 
-def _server_env(tmp_path, charlie: str) -> subprocess.Popen:
+def _server_env(tmp_path, charlie: str, **more) -> subprocess.Popen:
     """A stand-in server process started with HOSAKA_CHARLIE=charlie, named as MainPID."""
-    env = {**os.environ, "HOSAKA_CHARLIE": charlie}
+    env = {**os.environ, "HOSAKA_CHARLIE": charlie, **more}
     proc = subprocess.Popen(["sleep", "30"], env=env)
     (tmp_path / "mainpid").write_text(f"{proc.pid}\n")
     return proc
@@ -370,3 +375,142 @@ def test_already_lomo_is_noop(tmp_path):
     _run(tmp_path, bindir, "lomo")
     r = _run(tmp_path, bindir, "lomo")
     assert "already lomo" in r.stdout
+
+
+# --- in place: the running server loads and drops Charlie -------------------------
+
+TOKEN = {"GPU_MODE_TOKEN": "t0k"}
+
+
+def fake_server(bindir: Path, tmp_path: Path, charlie: str, post_ok: bool = True) -> None:
+    """A fake `curl` playing hosaka-server's /charlie routes at http://hosaka.test.
+
+    GET /charlie answers from server.charlie; POST /charlie/on|off sets it and logs
+    "POST /charlie/<x>" to calls.log (or fails like `curl -f` on a 500 when not post_ok).
+    Headers read from stdin (`-H @-`) go to headers.log, the argv to argv.log.
+    """
+    (tmp_path / "server.charlie").write_text(charlie + "\n")
+    curl = bindir / "curl"
+    curl.write_text(
+        textwrap.dedent(f"""\
+        #!/usr/bin/env bash
+        echo "$*" >> "{tmp_path}/argv.log"
+        method=GET url=
+        while [ $# -gt 0 ]; do
+          case $1 in
+            -X) method=$2; shift ;;
+            -m) shift ;;
+            -H) [ "$2" = @- ] && cat >> "{tmp_path}/headers.log"; shift ;;
+            http*) url=$1 ;;
+          esac
+          shift
+        done
+        sf="{tmp_path}/server.charlie"
+        case "$method $url" in
+          "GET http://hosaka.test/charlie") printf '{{"charlie":"%s"}}\\n' "$(cat "$sf")" ;;
+          "POST http://hosaka.test/charlie/"*)
+            {"" if post_ok else "exit 22"}
+            to=${{url##*/}}; echo "$to" > "$sf"; echo "POST /charlie/$to" >> "{tmp_path}/calls.log"
+            printf '{{"charlie":"%s"}}\\n' "$to" ;;
+          *) exit 7 ;;
+        esac
+    """)
+    )
+    curl.chmod(0o755)
+
+
+def test_homo_loads_charlie_in_place_without_a_restart(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="active", hosaka="active", charlie="off")
+    fake_server(bindir, tmp_path, "off")
+    r = _run(tmp_path, bindir, "homo", **TOKEN)
+    assert r.returncode == 0, r.stderr
+    log = _log(tmp_path)
+    assert "POST /charlie/on" in log
+    assert "restart hosaka-server" not in log
+    assert log.index("stop ollama") < log.index("POST /charlie/on")  # free the card first
+    assert _charlie(tmp_path) == "on"  # a later restart still comes back in homo
+    assert _run(tmp_path, bindir, "status", **TOKEN).stdout.strip() == "homo"
+
+
+def test_lomo_drops_charlie_in_place(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="on")
+    fake_server(bindir, tmp_path, "on")
+    r = _run(tmp_path, bindir, "lomo", **TOKEN)
+    assert r.returncode == 0, r.stderr
+    log = _log(tmp_path)
+    assert "POST /charlie/off" in log
+    assert "restart hosaka-server" not in log
+    assert _charlie(tmp_path) == "off"
+    assert _run(tmp_path, bindir, "status", **TOKEN).stdout.strip() == "lomo"
+
+
+def test_emo_frees_charlie_before_starting_ollama(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="on")
+    fake_server(bindir, tmp_path, "on")
+    r = _run(tmp_path, bindir, "emo", **TOKEN)
+    assert r.returncode == 0, r.stderr
+    log = _log(tmp_path)
+    assert "restart hosaka-server" not in log
+    assert log.index("POST /charlie/off") < log.index("start ollama")
+
+
+def test_a_failed_in_place_switch_falls_back_to_a_restart(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="off")
+    fake_server(bindir, tmp_path, "off", post_ok=False)
+    r = _run(tmp_path, bindir, "homo", **TOKEN)
+    assert r.returncode == 0, r.stderr
+    assert "restart hosaka-server charlie=on" in _log(tmp_path)
+
+
+def test_a_server_started_nicole_only_for_qwen_restarts_for_homo(tmp_path):
+    # start_server.sh dropped GLaDOS too while Qwen held the GPUs: only a restart
+    # brings it back, so homo restarts rather than loading Charlie in place.
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="on")
+    fake_server(bindir, tmp_path, "off")
+    proc = _server_env(tmp_path, "0", HOSAKA_GLADOS="0")
+    try:
+        r = _run(tmp_path, bindir, "homo", **TOKEN)
+        assert r.returncode == 0, r.stderr
+        log = _log(tmp_path)
+        assert "restart hosaka-server charlie=on" in log
+        assert "POST /charlie" not in log
+    finally:
+        proc.kill()
+
+
+def test_status_believes_the_live_server_over_the_flag(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="on")
+    fake_server(bindir, tmp_path, "off")
+    assert _run(tmp_path, bindir, "status", **TOKEN).stdout.strip() == "idle"
+    (tmp_path / "server.charlie").write_text("on\n")
+    (tmp_path / "xdg" / "hosaka" / "charlie").write_text("off\n")
+    assert _run(tmp_path, bindir, "status", **TOKEN).stdout.strip() == "homo"
+
+
+def test_status_while_charlie_loads_is_not_homo(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="on")
+    fake_server(bindir, tmp_path, "loading")
+    assert _run(tmp_path, bindir, "status", **TOKEN).stdout.strip() == "idle"
+
+
+def test_the_token_file_is_read_and_sent_on_stdin_not_argv(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="active", charlie="off")
+    fake_server(bindir, tmp_path, "off")
+    cfg = tmp_path / "home" / ".config" / "hosaka"
+    cfg.mkdir(parents=True)
+    (cfg / "gpu-mode.env").write_text("GPU_MODE_TOKEN=filetok\n")
+    r = _run(tmp_path, bindir, "homo")
+    assert r.returncode == 0, r.stderr
+    assert "POST /charlie/on" in _log(tmp_path)
+    assert "Authorization: Bearer filetok" in (tmp_path / "headers.log").read_text()
+    assert "filetok" not in (tmp_path / "argv.log").read_text()
+
+
+def test_a_down_server_is_started_not_switched(tmp_path):
+    bindir = _fake_bin(tmp_path, ollama="inactive", hosaka="inactive", charlie="off")
+    fake_server(bindir, tmp_path, "off")
+    r = _run(tmp_path, bindir, "homo", **TOKEN)
+    assert r.returncode == 0, r.stderr
+    log = _log(tmp_path)
+    assert "hosaka-server charlie=on" in log
+    assert "POST /charlie" not in log

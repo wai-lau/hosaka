@@ -123,7 +123,7 @@ switches it, and the gpu-mode service on `127.0.0.1:8124` exposes the same switc
 | `emo` | not loaded | started | up |
 | `idle` | not loaded | stopped | up |
 
-A switch into or out of `homo` restarts the server, so nicole drops out for the restart.
+A switch loads or drops Charlie inside the running server, so nicole never drops out.
 `scripts/gpu_mode.sh status` prints the current mode.
 
 ## Realtime vs quality

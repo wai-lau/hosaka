@@ -401,16 +401,23 @@ the 5070 Ti: Charlie (Chatterbox + the RVC sidecar) or ollama. The modes
 | `mixed`| invariant violation: Charlie and ollama both up |
 | `gone` | exec-fn cannot reach the home service (exec-fn label only; never returned by this service) |
 
-The server picks its engines once, at startup, from the state file
-`$XDG_STATE_HOME/hosaka/charlie` (`on`/`off`; missing = off), read by
-`hosaka/charlie_state.py` (env `HOSAKA_CHARLIE=1|0` overrides for a one-off
-run). `gpu_mode.sh` writes the file and restarts hosaka-server, so a switch into
-or out of homo blips nicole for one server start; emo <-> idle leaves the server
-alone. Loading and freeing Chatterbox in-process was rejected: torch keeps
-freed VRAM cached and the GPU queue/watchdog would have to drain around it. A
-nicole-only server skips the startup `ollama stop` (only Charlie contends with
-the LLM), and a Charlie request answers 400 `backend unavailable: rvc (Charlie
-loads only in GPU mode homo)`. The 5070 Ti holds one of Charlie or a Qwen
+At startup the server loads Charlie if the state file
+`$XDG_STATE_HOME/hosaka/charlie` says `on` (`off` or missing: nicole only), read by
+`hosaka/charlie_state.py` (env `HOSAKA_CHARLIE=1|0` overrides for a one-off run), so
+a restart comes back in the same mode. A switch writes the file, then has the running
+server load or drop Charlie in place (`POST /charlie/on|off`,
+`hosaka/server/charlie_switch.py`), so nicole never stops. Loading takes about 31 s
+in a worker thread outside the GPU slot, and Charlie is published only when built and
+warm. Dropping unpublishes first, then takes the GPU slot like any request, so each
+Charlie stream already playing or queued finishes before the engines are freed;
+freeing takes about 0.5 s and gives all 3.6 GB back (`empty_cache`, and the RVC
+sidecar process ends). That measurement is why the in-place switch replaced the older
+restart (owner decision, 2026-12-26). `gpu_mode.sh` still restarts the server when it
+cannot ask: the server is down, no token is found, the call fails, or the server
+started nicole-only for Qwen (only a restart brings GLaDOS back). A nicole-only
+server skips the startup `ollama stop` (only Charlie contends with the LLM), and a
+Charlie request answers 400 `backend unavailable: rvc (Charlie loads only in GPU
+mode homo)`. The 5070 Ti holds one of Charlie or a Qwen
 model, and the most recently used one stays (`qwen_lock.sh`). Qwen keeps its
 model server and sessions up all the time, so only a loaded model counts: a live
 `ollama-server` lock whose `/api/ps` lists a model. `homo` first unloads it
@@ -445,8 +452,9 @@ from the shell. On the exec-fn droplet, the owner-only `/api/hosaka/mode`
 endpoint (protected router) proxies this service over the tunnel, and the
 `/hosaka` page shows a `lomo|homo` control to owners only. The box's emo and idle
 show there as lomo (nicole is up in all three), and an unreachable box or a TTS that
-does not answer shows `unavailable` instead of the buttons. Both switches restart
-hosaka-server, so they confirm against the connected-user count before acting.
+does not answer shows `unavailable` instead of the buttons. exec-fn confirms either
+switch against the connected-user count, from when both restarted the server; now
+homo cuts no one and lomo lets a playing Charlie stream finish.
 
 ## Remote / web access
 

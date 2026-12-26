@@ -27,10 +27,12 @@ it / startup", "GPU-mode arbiter service" and "Remote / web access".
   by shelling to `scripts/gpu_mode.sh`; `~/bin/homo` and `~/bin/emo` are thin wrappers
   over that script.
 - **nicole is always on.** hosaka-server runs in every mode (homo/lomo/emo/idle) with
-  nicole + GLaDOS; only homo loads Charlie (Chatterbox + RVC), chosen at server start
-  from `$XDG_STATE_HOME/hosaka/charlie` (`hosaka/charlie_state.py`), so a switch in or
-  out of homo restarts the server. lomo is nicole-only with ollama untouched; the last
-  mode asked for is kept in `$XDG_STATE_HOME/hosaka/gpu-mode` so status can report it.
+  nicole + GLaDOS; only homo loads Charlie (Chatterbox + RVC). A switch writes
+  `$XDG_STATE_HOME/hosaka/charlie` (read at start, `hosaka/charlie_state.py`), then
+  loads or drops Charlie in the running server (`POST /charlie/on|off`); it restarts
+  the server only when it cannot ask (no token, server down, a Qwen-forced start).
+  lomo is nicole-only with ollama untouched; the last mode asked for is kept in
+  `$XDG_STATE_HOME/hosaka/gpu-mode` so status can report it.
 - The 5070 Ti holds one of Charlie or a Qwen model (`scripts/qwen_lock.sh`). homo first
   unloads Qwen's model (its server stays up, idle) and is refused if it will not unload.
   While a Qwen model is loaded the server starts nicole-only (no Charlie, no GLaDOS: the
