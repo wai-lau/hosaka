@@ -1,93 +1,80 @@
 # hosaka
 
-Local near-real-time TTS. Kokoro presets + Chatterbox cloning live (<1s to first
-audio target), Parler offline voice-baking. English only, single user, runs on a
-Blackwell RTX 5070 Ti under WSL2.
+Local near-real-time text to speech for one user, in English. It runs under WSL2 on a
+Blackwell RTX 5070 Ti, with a GTX 1660 as a second card.
 
-See `docs/API.md` for the HTTP API. The design and build plan live in the
-`local-llm-learning` repo under `docs/superpowers/`.
+- `ARCHITECTURE.md`: the design (engines, request path, GPU modes, remote access).
+- `docs/API.md`: the HTTP and WebSocket API.
+- `docs/archaeology.md`: decisions and the reasons for them.
+- `docs/superpowers/specs/`: the original design specs, kept as a record.
 
-## Voice control
+## Voices
 
-- **Presets** — pick a Kokoro voice (`:voice af_heart`). Fast path.
-- **Cloning** — clone any reference clip (`:clone <id|path>`) via Chatterbox.
-- **Tuning** — `:exag`, `:cfg`, `:temp` (Chatterbox), `:speed` (Kokoro). No pitch.
-- **Style-prompt** — describe a voice in words and bake it once into a seed clip
-  (`hosaka-bake`), then clone it live.
+The server offers three voices:
+
+| Voice | Engine | Notes |
+|-------|--------|-------|
+| `nicole` | Kokoro, on the GTX 1660 | Realtime: first audio in well under a second. Always on. |
+| `glados` | Piper, on the CPU | Pretrained character voice. |
+| `charlie` | Chatterbox clone, then RVC, on the 5070 Ti | Quality mode: about 4 to 5 s to first audio. Loads only in GPU mode `homo`. |
+
+You can also clone any reference clip with Chatterbox (`:clone <id|path>`), and bake a voice
+from a text description once with Parler (`hosaka-bake`), then clone that.
 
 ## Install (WSL2, Blackwell sm_120)
 
-Hard rules:
-- Install `torch` from the cu128 index FIRST, then TTS packages `--no-deps`.
-  Never trust `torch.cuda.is_available()` alone — run `scripts/verify_gpu.py`.
-- Install only `pulseaudio-utils` (client). NEVER `apt install pulseaudio`
-  (the daemon) — it breaks WSLg audio.
-- Never install Linux GPU drivers or `cuda`/`cuda-drivers` meta-packages in WSL.
+Rules that keep the box working:
 
-### Server venv (Kokoro + Chatterbox)
+- Use the setup scripts. Their install order and version pins matter: torch from the
+  cu128 index first, then the TTS packages with `--no-deps`, Chatterbox on
+  `transformers==4.46.3`.
+- Never trust `torch.cuda.is_available()` on its own. Run `scripts/verify_gpu.py`, which does
+  a real matmul and should print capability `(12, 0)`.
+- Install only `pulseaudio-utils` (the client). Never `apt install pulseaudio`: the daemon
+  breaks WSLg audio.
+- Never install Linux GPU drivers or the `cuda` / `cuda-drivers` packages inside WSL. The GPU
+  comes through the Windows driver.
 
-```
-cd ~/src/hosaka
-python3.12 -m venv .venv-server
-.venv-server/bin/pip install \
-  torch==2.9.1+cu128 torchaudio==2.9.1+cu128 \
-  --index-url https://download.pytorch.org/whl/cu128
-.venv-server/bin/pip install torchcodec
-.venv-server/bin/pip install \
-  "git+https://github.com/davidbrowne17/chatterbox-streaming.git" --no-deps
-.venv-server/bin/pip install transformers accelerate scipy numpy peft soundfile
-.venv-server/bin/pip install kokoro --no-deps
-.venv-server/bin/pip install soundfile numpy fastapi uvicorn websockets httpx pydantic
-sudo apt install -y espeak-ng pulseaudio-utils
-.venv-server/bin/python scripts/verify_gpu.py   # must print capability (12, 0) + matmul ok
-```
+Each engine has its own venv, so their dependencies never meet:
 
-`websockets` is required — uvicorn needs it to accept the `WS /v1/audio/stream`
-upgrade. On WSLg, also install ffmpeg on the **Windows** side for gapless
-streaming playback (`winget install Gyan.FFmpeg`); without it, playback falls
-back to buffered whole-utterance audio.
+| Venv | Recipe | What it runs |
+|------|--------|--------------|
+| `.venv-server` | `bash scripts/setup_server_venv.sh` | the server: Kokoro and Chatterbox |
+| `.venv-bake` | `bash scripts/setup_bake_venv.sh` | the Parler bake CLI only |
+| `.venv-piper` | `bash scripts/setup_piper_venv.sh`, then `bash scripts/fetch_glados_model.sh` | the Piper sidecar (CPU, no torch) |
+| `.venv-rvc` | `bash scripts/setup_rvc_venv.sh`, then `bash scripts/fetch_rvc_model.sh` | the RVC sidecar (Python 3.10) |
+| `.venv-dev` | no script | the non-GPU tests, ruff, and the gpu-mode service (fastapi, uvicorn, httpx, pytest; no torch) |
 
-### Bake venv (Parler, isolated)
+Also needed: `sudo apt install -y espeak-ng pulseaudio-utils`, and ffmpeg on the **Windows**
+side (`winget install Gyan.FFmpeg`) for gapless playback under WSLg. Without it, playback
+falls back to buffering each whole utterance. The RVC sidecar also needs ffmpeg in WSL.
 
-```
-cd ~/src/hosaka
-python3.12 -m venv .venv-bake
-.venv-bake/bin/pip install \
-  torch==2.9.1+cu128 torchaudio==2.9.1+cu128 \
-  --index-url https://download.pytorch.org/whl/cu128
-.venv-bake/bin/pip install parler-tts --no-deps
-.venv-bake/bin/pip install transformers==4.46.1 descript-audio-codec soundfile numpy scipy sentencepiece
-.venv-bake/bin/pip install "protobuf>=4.0.0,<5"   # sentencepiece needs >=3.20; default drags in 3.19.6
-```
+Piper and RVC are optional. If a venv or model is missing, that engine is not built
+and the rest of the server runs as usual.
 
-(Or just run `bash scripts/setup_bake_venv.sh`.)
+Models, voice clips and the pronunciation lexicon live under `~/.local/share/hosaka/` and are
+not tracked. A new Piper voice is a model under `~/.local/share/hosaka/piper/<voice>/` plus a
+`PIPER_VOICES` entry in `hosaka/config.py`. A new RVC voice is a model, an index and one
+`RVC_VOICES` entry.
 
-### Piper venv (character voices, CPU) — optional
+## Auth
+
+Every server route except `/health` and the `/app/` page needs a bearer token. Put it in
+`~/.config/hosaka/gpu-mode.env` as `GPU_MODE_TOKEN=...` (mode 600). The REPL, the server and
+the gpu-mode service all read it from there, and `GPU_MODE_TOKEN` in the environment wins.
+
+## Run it as a service
 
 ```
-cd ~/src/hosaka
-bash scripts/setup_piper_venv.sh     # piper-tts + onnxruntime + scipy, no torch
-bash scripts/fetch_glados_model.sh   # downloads the GLaDOS voices into the data dir
+cp scripts/systemd/*.service scripts/systemd/*.path ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now hosaka-server.service gpu-mode.service hosaka-health.service
+loginctl enable-linger "$USER"   # start at WSL boot, no login needed
 ```
 
-Piper runs CPU-only in its own venv; the server spawns it as a sidecar and never
-imports piper. Character voices are pretrained `.onnx` models (no training here) —
-add another by dropping a model under `~/.local/share/hosaka/piper/<voice>/` and
-adding a `PIPER_VOICES` entry in `hosaka/config.py`. Skip this venv and the server
-still runs Kokoro + Chatterbox fine.
-
-### RVC venv (voice-converted character voices, GPU) — optional
-
-```
-cd ~/src/hosaka
-bash scripts/setup_rvc_venv.sh    # python3.10 via uv + rvc-python + fairseq-git
-bash scripts/fetch_rvc_model.sh   # downloads Charlie model + hubert/rmvpe assets
-```
-
-RVC runs in its own venv (Python 3.10, isolated from the server) and is spawned
-as a GPU sidecar. Adding a character = drop a model + index + one `RVC_VOICES`
-entry in `hosaka/config.py`. Skip this venv and the server still runs the other
-engines fine.
+`hosaka-server` runs `scripts/start_server.sh` on `127.0.0.1:8123`. `hosaka-health` checks
+it every minute and reports a server that stays down. `hosaka-tunnel` and
+`hosaka-lexicon-sync` are for remote use (see `ARCHITECTURE.md`, "Remote / web access").
 
 ## Use
 
@@ -95,36 +82,25 @@ engines fine.
 .venv-server/bin/python -m hosaka.cli.repl
 ```
 
-Type a line and press enter to hear it. The REPL auto-spawns the server (which
-stops `gpt-oss:20b` first to free VRAM, then loads + warms both models).
+Type a line and press Enter to hear it. If the server is down, the REPL starts or waits for
+the systemd unit. It spawns its own server only when no unit is installed.
 
-The line is `readline`-edited: left/right + Ctrl-A/Ctrl-E to move, Up/Down to
-recall history (persisted to `~/.local/share/hosaka/repl_history`), Ctrl-C to
-abandon the current line, Ctrl-D to quit.
+The line is edited with readline: arrow keys and Ctrl-A / Ctrl-E move, Up and Down recall
+history (kept in `~/.local/share/hosaka/repl_history`), Ctrl-C drops the line and Ctrl-D quits.
 
-Commands:
-- `:voice <name> [text]` — switch voice (backend auto-resolved from the registry);
-  any trailing text is spoken immediately in that voice.
-- `:clone <id|path>` — clone a library voice id, or add+use an arbitrary WAV.
-- `:backend kokoro|chatterbox|piper|rvc` — force the backend (usually unneeded;
-  `:voice glados` auto-switches to Piper, `:voice charlie` to RVC).
-- `:exag` / `:cfg` / `:temp` / `:speed <number>` — tune (Piper honors `:speed`).
-- `:pron add <word> <respelling>` — fix a mispronounced word by respelling it to
-  a homophone (`:pron add Wai Way`); applies on both backends. `:pron list` /
-  `:pron rm <word>`. Stored in `~/.local/share/hosaka/lexicon.json`.
-- `:voices` — list presets + library clips + character voices (e.g. `glados`,
-  `charlie`). `:help`. `:quit` (or `:quit --stop`).
+| Command | What it does |
+|---------|--------------|
+| `:voice <name> [text]` | Switch voice. The backend comes from the voice list; any text after the name is spoken at once. |
+| `:clone <id\|path>` | Clone a library clip, or add a WAV and clone it. |
+| `:backend kokoro\|chatterbox\|piper\|rvc` | Force a backend (rarely needed). |
+| `:exag` `:cfg` `:temp` `:speed` `:vol <0-100>` | Tune. The first three are Chatterbox knobs (Charlie too). `:voice` loads the voice's own tuning. |
+| `:pron add <word> <respelling>` | Fix a mispronounced word by respelling it (`:pron add colonel kernel`). Also `:pron list` and `:pron rm <word>`. |
+| `:voices` | List the voices, marking which ones take the Chatterbox knobs. |
+| `:status` | Show the current voice and knob settings. |
+| `:help`, `:quit`, `:quit --stop` | Help; quit; quit and stop the server. |
 
-For an RVC voice-converted character (e.g. Charlie Morningstar via the RVC
-backend):
-
-```
-:voice charlie Hello, it's a lovely day.
-```
-
-Or explicitly: `:backend rvc` then `:voice charlie`.
-
-Bake a described voice (runs offline, in the bake venv):
+Bake a voice from a description (offline, in the bake venv), then clone it in the REPL with
+`:clone calm_brit`:
 
 ```
 .venv-bake/bin/python -m hosaka.cli.bake \
@@ -132,43 +108,49 @@ Bake a described voice (runs offline, in the bake venv):
   --out calm_brit
 ```
 
-Then in the REPL: `:clone calm_brit`, speak a line.
+The server also serves a small browser client. Open `http://127.0.0.1:8123/app/#token=<token>`;
+the token stays in the page and never reaches the server's logs.
 
-## Web client + running as a service
+## GPU modes
 
-The server also serves a browser demo client at `/app/` and a WebSocket at
-`/v1/audio/stream` (see `docs/API.md`). Run it persistently — and on WSL
-startup:
+The 5070 Ti is shared between Charlie and a local LLM (ollama). `scripts/gpu_mode.sh <mode>`
+switches it, and the gpu-mode service on `127.0.0.1:8124` exposes the same switch over HTTP.
 
-```
-cp scripts/systemd/hosaka-server.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now hosaka-server.service
-loginctl enable-linger "$USER"   # start at WSL boot, no login needed
-```
+| Mode | Charlie | ollama | nicole and glados |
+|------|---------|--------|-------------------|
+| `homo` | loaded | stopped | up |
+| `lomo` | not loaded | left as it is | up |
+| `emo` | not loaded | started | up |
+| `idle` | not loaded | stopped | up |
 
-Then open `http://127.0.0.1:8123/app/`. (`scripts/start_server.sh` is the
-launcher the unit runs; you can also run it directly.) For remote access the
-server is consumed by a separate front end behind its own auth — see
-`ARCHITECTURE.md` (Remote / web access).
+A switch into or out of `homo` restarts the server, so nicole drops out for the restart.
+`scripts/gpu_mode.sh status` prints the current mode.
 
 ## Realtime vs quality
 
-Benchmarked on the RTX 5070 Ti (WSL2):
+Measured on the RTX 5070 Ti under WSL2:
 
-- **Kokoro presets = realtime.** RTF ~0.04, first audio well under 1s. This is
-  the live path (`:voice <name>`).
-- **Chatterbox cloning = quality mode (NOT realtime).** The model runs at
-  RTF ~1.0 with a ~2s fixed per-call overhead, so it cannot stream smoothly
-  under 1s on this card. Instead each fragment is generated in full and then
-  played (smooth, no stutter), at the cost of ~2-3s before you hear a cloned
-  line. It keeps the full knob set (`:exag`, `:cfg`, `:temp`). Fast realtime
-  cloning (Chatterbox Turbo or XTTS-v2) is a deferred follow-up — Turbo is not
-  in the `davidbrowne17` streaming fork, so it needs separate integration.
+Kokoro is the realtime path, with a real-time factor of about 0.04 and the first chunk in
+about 60 ms. Chatterbox is the quality path. Its real-time factor is about 0.8, so it runs
+faster than realtime, but first audio still takes seconds. Each fragment is generated whole
+and then played, which avoids stutter. A short first fragment brings first audio to about
+3 to 4 s, and each later fragment is ready before the previous one finishes playing.
+
+## Develop
+
+```
+bash scripts/install_hooks.sh                       # once per clone
+.venv-dev/bin/python -m pytest -m "not gpu"         # fast suite, no GPU
+PYTHONPATH=$PWD .venv-server/bin/python -m pytest -m gpu
+bash scripts/smoke_server.sh                        # real server, all four backends
+```
+
+Commits run ruff (lint and format) and a line-length check.
 
 ## Accepted constraints
 
-- Cloning is ~2-3s, not realtime, on this hardware (see above).
-- No native pitch control on any engine.
-- Chatterbox output carries a non-removable Perth watermark. Local use only.
-- Parler is the least-maintained piece; isolated in its own venv, offline only.
+- Cloning takes several seconds per line on this hardware.
+- No pitch knob. RVC voices set a fixed transpose in their config.
+- Chatterbox output carries a Perth watermark that can't be removed. Local use only.
+- Parler is the least maintained piece, so it stays isolated in its own venv and runs
+  offline only.
