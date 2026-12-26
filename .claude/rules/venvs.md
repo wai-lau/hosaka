@@ -31,4 +31,5 @@ Why the venvs are split: `ARCHITECTURE.md` "Why five venvs".
   Recipe: `scripts/setup_rvc_venv.sh`; gate: `scripts/verify_rvc.py` (real conversion,
   capability (12,0), warm RTF). The script pre-seeds the HuBERT and rmvpe checkpoints by
   symlink from `~/.local/share/hosaka/rvc/` so rvc-python's auto-download never runs.
-- **Audio packages:** install only `pulseaudio-utils` (the client).
+- **Audio packages:** install only `pulseaudio-utils` (the client). The `pulseaudio`
+  daemon package breaks WSLg audio.

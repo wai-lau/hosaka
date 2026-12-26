@@ -30,6 +30,6 @@ four:
 
 Also:
 
-- Never build Chatterbox at import unconditionally again: the engine set is chosen at
-  server start (`hosaka/charlie_state.py`), and only GPU mode homo loads Charlie.
+- Never build Chatterbox unconditionally at import: the engine set is chosen at server
+  start (`hosaka/charlie_state.py`), and only GPU mode homo loads Charlie.
 - Piper is CPU, but for now it still routes through the GPU admission queue.
