@@ -326,8 +326,9 @@ Other endpoints: `GET /health` (ready when the models are warmed),
 
 ## VRAM lifecycle
 
-On server start the lifespan hook best-effort `ollama stop gpt-oss:20b` to free
-VRAM, then loads and warms the GPU models (a tiny synth each) so the first real
+On server start, when Charlie is in the engine set, the lifespan hook best-effort runs
+`ollama stop gpt-oss:20b` to free VRAM (a nicole-only start leaves the LLM alone). It
+then loads and warms the GPU models (a tiny synth each) so the first real
 request is not a cold start. Models stay pinned for the session. Warmup also
 spawns the Piper sidecar and warms each character voice (loaded into RAM, not
 VRAM), so its first request is warm too.
@@ -420,10 +421,11 @@ starts nicole only: `start_server.sh` sets `HOSAKA_CHARLIE=0 HOSAKA_GLADOS=0`
 then (the droplet serves GLaDOS). If the model will not unload, `homo` is
 refused; a refused switch answers 500 with the script's stderr. nicole fits
 beside Qwen: measured 2026-11-27, Qwen's model leaves ~2.8 GB free on the GTX
-1660 and Kokoro takes ~0.8 GB (4.1 of 6.1 GB with both). Starting Qwen still
-stops hosaka-server; the `hosaka-health` user unit (`scripts/hosaka-health`,
+1660 and Kokoro takes ~0.8 GB (4.1 of 6.1 GB with both). When Qwen takes the
+5070 Ti from a loaded Charlie, the Qwen launcher restarts hosaka-server, which
+comes back nicole-only. The `hosaka-health` user unit (`scripts/hosaka-health`,
 checks `/v1/voices` every minute) sends a server down two checks in a row to
-the fixer (`notify -F`, ~/src/notify), which restarts it nicole-only.
+the fixer (`notify -F`), which restarts it.
 
 emo, idle and lomo all serve nicole without Charlie, so the state alone cannot
 tell them apart. `gpu_mode.sh` keeps the last verb asked for in
@@ -441,17 +443,20 @@ unit) requires sudo; `deploy/gpu-mode.sudoers` grants `wai` NOPASSWD for exactly
 thin wrappers `~/bin/homo` and `~/bin/emo` call `scripts/gpu_mode.sh` directly
 from the shell. On the exec-fn droplet, the owner-only `/api/hosaka/mode`
 endpoint (protected router) proxies this service over the tunnel, and the
-`/hosaka` page shows an `emo|idle|homo` segmented control visible to owners only;
-`emo` and `idle` (which restart hosaka-server when leaving homo) confirm against
-the connected-user count before acting.
+`/hosaka` page shows a `lomo|homo` control to owners only. The box's emo and idle
+show there as lomo (nicole is up in all three), and an unreachable box or a TTS that
+does not answer shows `unavailable` instead of the buttons. Both switches restart
+hosaka-server, so they confirm against the connected-user count before acting.
 
 ## Remote / web access
 
 The server binds loopback only. For remote use it is consumed by a separate app
 (exec-fn, served at `wai-lau.net/hosaka`) that reverse-proxies the WebSocket to
 this box over an SSH tunnel and gates it behind that app's session-cookie auth —
-no ports are opened on the home box. The bundled `/app/` client is for local
-testing.
+no ports are opened on the home box. The server also requires the bearer token from
+`~/.config/hosaka/gpu-mode.env` on every route but `/health` and `/app/`
+(`hosaka/auth.py`; exec-fn sends it as `GPU_MODE_TOKEN`). The bundled `/app/` client
+is for local testing: open it as `/app/#token=<token>`.
 
 The droplet also runs a piper-only container (`hosaka-piper:latest`, built from
 `Dockerfile.piper`) that serves GLaDOS on port 8123. It is CPU-only (no torch),
