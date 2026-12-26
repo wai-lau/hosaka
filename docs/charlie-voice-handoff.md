@@ -105,6 +105,10 @@ Gated by `scripts/verify_rvc.py` (real conversion, capability (12,0), warm RTF
 
 ## Known issues / follow-ups
 
+(Update 2026-12-26: items 1 and 2 have since shipped. A per-generation watchdog
+(`GEN_TIMEOUT_S`) now frees a wedged slot, and request knobs merge over a voice's
+`source_params`, so `:exag` and the rest tune Charlie live.)
+
 1. **GPU slot wedge under sustained load.** A hung generation holds the
    `Semaphore(1)` and never releases, so later requests queue forever (the REPL
    uses `timeout=None` -> hangs; health/`:voices` still work). Seen after this
