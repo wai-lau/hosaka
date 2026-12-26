@@ -77,7 +77,7 @@ server. Needs the token.
 ## POST /charlie/on, POST /charlie/off
 Load or drop Charlie in the running server; `scripts/gpu_mode.sh` calls these for GPU mode
 homo and for leaving it. Both need the token, are idempotent and answer like
-`GET /charlie` once done. `on` builds and warms Charlie outside the GPU slot (about 31 s;
+`GET /charlie` once done. `on` builds and warms Charlie outside the GPU slot (31 to 80 s;
 nicole keeps serving), then publishes it; a failed build answers 500 and leaves Charlie off.
 `off` refuses new Charlie requests at once, waits for the GPU slot so a Charlie stream
 already playing or queued finishes, then frees the memory. A server built without a

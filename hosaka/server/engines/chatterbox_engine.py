@@ -29,8 +29,9 @@ class ChatterboxEngine:
 
     def release(self) -> None:
         """Free the model's GPU memory: GPU mode leaving homo drops Charlie in the
-        running server (hosaka/server/charlie_switch.py). Measured on the 5070 Ti: about
-        0.5 s, and all 3.6 GB come back."""
+        running server (hosaka/server/charlie_switch.py). Measured live 2026-12-26: the
+        whole drop takes about 1 s and the 5070 Ti gets all but about 0.4 GB back, the
+        server's CUDA context there, which stays until the server restarts."""
         self.model = None
         gc.collect()
         with torch.cuda.device(self.device):

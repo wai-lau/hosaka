@@ -3,9 +3,9 @@
 GPU mode homo loads Charlie and the other modes drop it; scripts/gpu_mode.sh calls these
 routes, so a switch never restarts the server and nicole (Kokoro, GTX 1660) never stops.
 
-- Loading takes about 31 s on the 5070 Ti. It runs in a worker thread OUTSIDE the GPU
-  slot, so nicole keeps serving meanwhile, and Charlie is published only once it is
-  built and warm.
+- Loading takes 31 s on a quiet box (80 s live with the CPU busy). It runs in a worker
+  thread OUTSIDE the GPU slot, so nicole keeps serving meanwhile, and Charlie is
+  published only once it is built and warm.
 - Dropping unpublishes first (a new Charlie request gets the "homo" error at once), then
   takes the GPU slot like any request. Every request resolves its engine and joins the
   slot's FIFO line in one step, with no await between, so each Charlie stream already

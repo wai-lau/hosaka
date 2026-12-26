@@ -406,12 +406,15 @@ At startup the server loads Charlie if the state file
 `hosaka/charlie_state.py` (env `HOSAKA_CHARLIE=1|0` overrides for a one-off run), so
 a restart comes back in the same mode. A switch writes the file, then has the running
 server load or drop Charlie in place (`POST /charlie/on|off`,
-`hosaka/server/charlie_switch.py`), so nicole never stops. Loading takes about 31 s
-in a worker thread outside the GPU slot, and Charlie is published only when built and
-warm. Dropping unpublishes first, then takes the GPU slot like any request, so each
-Charlie stream already playing or queued finishes before the engines are freed;
-freeing takes about 0.5 s and gives all 3.6 GB back (`empty_cache`, and the RVC
-sidecar process ends). That measurement is why the in-place switch replaced the older
+`hosaka/server/charlie_switch.py`), so nicole never stops. Loading runs in a worker
+thread outside the GPU slot (31 s on a quiet box; 80 s live with the CPU busy, nicole
+answering in 0.3 s meanwhile), and Charlie is published only when built and warm.
+Dropping unpublishes first, then takes the GPU slot like any request, so each Charlie
+stream already playing or queued finishes before the engines are freed. Measured live
+2026-12-26: the drop takes about 1 s and the 5070 Ti goes from 7958 to 3023 MiB,
+against 2640 before the load (`empty_cache`, and the RVC sidecar process ends). The
+0.4 GB left is the server's CUDA context on that card (a bare one is 0.28 GB), which
+stays until the server restarts. Freeing in place is why it replaced the older
 restart (owner decision, 2026-12-26). `gpu_mode.sh` still restarts the server when it
 cannot ask: the server is down, no token is found, the call fails, or the server
 started nicole-only for Qwen (only a restart brings GLaDOS back). A nicole-only

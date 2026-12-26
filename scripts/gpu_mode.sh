@@ -78,7 +78,7 @@ charlie_loaded() {
 }
 # switch_in_place on|off: load or drop Charlie in the running server. Fails (the
 # caller then restarts the server) when the server is down, cannot be asked, or
-# started nicole-only for Qwen. Loading takes about 31 s; dropping waits for a Charlie
+# started nicole-only for Qwen. Loading takes 31 to 80 s; dropping waits for a Charlie
 # stream already playing, hence the long cap.
 switch_in_place() {
   hosaka_active || return 1
