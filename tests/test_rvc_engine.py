@@ -242,3 +242,18 @@ def test_no_gpu_inherits_env(monkeypatch):
     list(eng.stream("hi", "charlie", {}))
     eng.close()
     assert seen["env"] is None
+
+
+def test_retire_stops_the_sidecar_for_good():
+    # GPU mode lomo drops Charlie in the running server: a retired engine must not
+    # respawn its sidecar on the 5070 Ti, and lets go of its source engines.
+    eng = _engine()
+    list(eng.stream("Hi there.", "charlie", {"speed": 1.0}))
+    proc = eng._proc
+    assert proc is not None and proc.poll() is None
+    eng.retire()
+    assert proc.wait(5) is not None
+    with pytest.raises(RuntimeError, match="homo"):
+        list(eng.stream("Again.", "charlie", {"speed": 1.0}))
+    assert eng._proc is None
+    assert eng._sources == {}

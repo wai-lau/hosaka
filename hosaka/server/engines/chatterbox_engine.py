@@ -1,3 +1,5 @@
+import gc
+
 import numpy as np
 import torch
 from chatterbox.tts import ChatterboxTTS
@@ -21,14 +23,26 @@ class ChatterboxEngine:
 
     def __init__(self, library: VoiceLibrary, device: str = "cuda"):
         self.library = library
+        self.device = device
         self.model = ChatterboxTTS.from_pretrained(device=device)
         self.sr = int(self.model.sr)
+
+    def release(self) -> None:
+        """Free the model's GPU memory: GPU mode leaving homo drops Charlie in the
+        running server (hosaka/server/charlie_switch.py). Measured on the 5070 Ti: about
+        0.5 s, and all 3.6 GB come back."""
+        self.model = None
+        gc.collect()
+        with torch.cuda.device(self.device):
+            torch.cuda.empty_cache()
 
     def warmup(self) -> None:
         for _ in self.stream("warm up.", "", {}):
             pass
 
     def stream(self, text, voice, params):
+        if self.model is None:
+            raise RuntimeError("Charlie was unloaded: it loads only in GPU mode homo")
         ref = self.library.path_for(voice)
         kw = dict(
             exaggeration=float(params.get("exaggeration", 0.5)),

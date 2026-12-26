@@ -30,6 +30,9 @@ four:
 
 Also:
 
-- Never build Chatterbox unconditionally at import: the engine set is chosen at server
+- Never build Chatterbox unconditionally at import: the state file picks Charlie at
   start (`hosaka/charlie_state.py`), and only GPU mode homo loads Charlie.
+- Dropping Charlie in place (`charlie_switch.py`) unpublishes, then takes the GPU slot
+  before freeing, so no playing or queued stream runs on a freed engine. A retired RVC
+  engine refuses to stream rather than respawn its sidecar on the 5070 Ti.
 - Piper is CPU, but for now it still routes through the GPU admission queue.

@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -42,3 +42,18 @@ class EngineRegistry:
             self.piper.warmup()
         if self.rvc is not None:
             self.rvc.warmup()
+
+
+@dataclass(frozen=True)
+class CharlieControl:
+    """How a running server builds and frees Charlie (Chatterbox + the RVC sidecar), for
+    the in-place GPU-mode switch (hosaka/server/charlie_switch.py). main.py supplies the
+    torch-side pair; tests supply fakes.
+
+    load():  build and warm both engines, returning (chatterbox, rvc); rvc may be None
+             when RVC is not set up. Frees whatever it built if it fails.
+    release(chatterbox, rvc): free their GPU memory and stop the sidecar for good.
+    """
+
+    load: Callable[[], tuple[Engine | None, Engine | None]]
+    release: Callable[[Engine | None, Engine | None], None]

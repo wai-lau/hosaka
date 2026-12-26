@@ -29,7 +29,8 @@ from hosaka.lexicon import Lexicon
 from hosaka.library import VoiceLibrary
 from hosaka.normalize import normalize_times
 from hosaka.schemas import SpeechRequest, VoiceInfo, request_params
-from hosaka.server.engines.base import EngineRegistry
+from hosaka.server.charlie_switch import add_charlie_routes
+from hosaka.server.engines.base import CharlieControl, EngineRegistry
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"  # bundled browser client
 
@@ -270,6 +271,11 @@ class _GpuQueue:
         self._depth += 1
         return True
 
+    def force_admit(self) -> None:
+        # Admission past the cap, for server work that must run however long the line
+        # is (dropping Charlie in place, charlie_switch.py); it still waits its turn.
+        self._depth += 1
+
     def undo_admit(self) -> None:
         # Give back a reserved spot when we never reach release() (e.g. the
         # caller is cancelled while still waiting for the slot).
@@ -293,9 +299,12 @@ def create_app(
     do_warmup: bool = True,
     max_queue: int = MAX_QUEUE,
     token: str | None = None,
+    charlie: CharlieControl | None = None,
 ) -> FastAPI:
     """token: the bearer token every route but /health and /app/ requires ("" admits no one).
-    None turns auth off: tests, and the droplet's GLaDOS container (docker network only)."""
+    None turns auth off: tests, and the droplet's GLaDOS container (docker network only).
+    charlie: how to build and free Charlie in place (charlie_switch.py); None makes the
+    switch routes 501."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -493,6 +502,21 @@ def create_app(
                     lease.release_if_untaken()
         except WebSocketDisconnect:
             pass
+
+    def _load_error(exc: BaseException) -> None:
+        if _is_fatal_cuda(exc):
+            _do_shutdown()  # the CUDA context is dead process-wide: respawn clean
+
+    # Looked up at call time, so tests can stub stop_llm and _do_shutdown.
+    add_charlie_routes(
+        app,
+        registry,
+        gpu_queue,
+        charlie,
+        auth,
+        stop_llm=lambda: stop_llm(),
+        on_load_error=_load_error,
+    )
 
     @app.post("/shutdown", dependencies=auth)
     def shutdown():

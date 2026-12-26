@@ -70,5 +70,18 @@ sliders, and an AudioWorklet PCM player driving the WebSocket. Reference /
 local-test UI; same-origin, so no CORS needed. Open it as `/app/#token=<token>`: the page
 reads the token from the URL fragment, which the browser never sends to the server.
 
+## GET /charlie
+`{"charlie": "on"|"off"|"loading"}`: whether Charlie (Chatterbox + RVC) is loaded in this
+server. Needs the token.
+
+## POST /charlie/on, POST /charlie/off
+Load or drop Charlie in the running server; `scripts/gpu_mode.sh` calls these for GPU mode
+homo and for leaving it. Both need the token, are idempotent and answer like
+`GET /charlie` once done. `on` builds and warms Charlie outside the GPU slot (about 31 s;
+nicole keeps serving), then publishes it; a failed build answers 500 and leaves Charlie off.
+`off` refuses new Charlie requests at once, waits for the GPU slot so a Charlie stream
+already playing or queued finishes, then frees the memory. A server built without a
+`CharlieControl` (the droplet's GLaDOS container) answers 501.
+
 ## POST /shutdown
 Signals the server process to exit (used by the REPL `:quit --stop`). Needs the token.

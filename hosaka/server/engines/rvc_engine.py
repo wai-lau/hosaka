@@ -51,6 +51,7 @@ class RvcEngine:
         self._cwd = cwd
         self._stderr = stderr
         self._proc = None
+        self._retired = False  # set by retire(): Charlie was dropped, never respawn
         # gpu: an NVIDIA UUID to pin the sidecar to (via CUDA_VISIBLE_DEVICES, so
         # its hardcoded cuda:0 is that card). None inherits the server's env.
         self._env = None
@@ -109,6 +110,8 @@ class RvcEngine:
         return out
 
     def stream(self, text, voice, params):
+        if self._retired:
+            raise RuntimeError("Charlie was unloaded: it loads only in GPU mode homo")
         cfg = self._voices[voice]
         pcm = self._source_pcm(text, voice, params)
         req = encode_request(
@@ -142,6 +145,17 @@ class RvcEngine:
         for v in self.voice_ids:
             for _ in self.stream("Warm up.", v, {"speed": 1.0}):
                 pass
+
+    def retire(self) -> None:
+        """Stop the sidecar for good and let go of the source engines, so Charlie's
+        5070 Ti memory frees when GPU mode leaves homo (hosaka/server/charlie_switch.py).
+        A retired engine refuses to stream instead of respawning the sidecar. The atexit
+        hook goes too: it would otherwise keep this engine, and through _sources the
+        Chatterbox model, alive."""
+        self._retired = True
+        self.close()
+        self._sources = {}
+        atexit.unregister(self.close)
 
     def close(self) -> None:
         proc, self._proc = self._proc, None
