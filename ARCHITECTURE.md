@@ -432,8 +432,11 @@ then (the droplet serves GLaDOS). If the model will not unload, `homo` is
 refused; a refused switch answers 500 with the script's stderr. nicole fits
 beside Qwen: measured 2026-11-27, Qwen's model leaves ~2.8 GB free on the GTX
 1660 and Kokoro takes ~0.8 GB (4.1 of 6.1 GB with both). When Qwen takes the
-5070 Ti from a loaded Charlie, the Qwen launcher restarts hosaka-server, which
-comes back nicole-only. The `hosaka-health` user unit (`scripts/hosaka-health`,
+5070 Ti from a loaded Charlie, the Qwen launcher (mates repo, `bin/qwen-gpu-take`)
+calls `POST /charlie/off` and restarts hosaka-server only if that fails (owner
+decision, 2026-12-27). Measured live 2026-12-27: same server process, a Charlie
+stream already playing finished (the take waited 14 s for it), and the 5070 Ti
+went from 6841 to 1913 MiB. The `hosaka-health` user unit (`scripts/hosaka-health`,
 checks `/v1/voices` every minute) sends a server down two checks in a row to
 the fixer (`notify -F`), which restarts it.
 
