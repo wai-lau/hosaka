@@ -257,3 +257,10 @@ def test_retire_stops_the_sidecar_for_good():
         list(eng.stream("Again.", "charlie", {"speed": 1.0}))
     assert eng._proc is None
     assert eng._sources == {}
+
+
+def test_source_backend_names_the_engine_each_voice_sources_from():
+    # The server holds that engine's GPU lane too while the voice streams.
+    eng = _engine()
+    assert eng.source_backend("cbvoice") == "chatterbox"
+    assert eng.source_backend("charlie") == "kokoro"  # the default, as in main.py

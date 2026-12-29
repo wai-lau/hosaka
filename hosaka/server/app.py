@@ -105,6 +105,26 @@ def _resolve(registry: EngineRegistry, library: VoiceLibrary, backend: str, voic
     return engine, None
 
 
+# One GPU slot per card (2026-12-29): nicole (Kokoro, GTX 1660) and Charlie (Chatterbox +
+# the RVC sidecar, 5070 Ti) no longer wait for each other. Measured in one process the same
+# day: nicole's first chunk took 0.53 s alone and 0.53 s while Charlie spoke, and Charlie's
+# real-time factor was 1.37 either way, while through the single slot nicole had waited
+# 10.6 s behind a Charlie line. GLaDOS (Piper, CPU) rides with nicole. A request holds every
+# lane its engines touch, taken in LANES order so two requests can never deadlock.
+LANES = ("charlie", "reader")
+
+
+def _lanes_for(backend: str, engine, voice: str) -> tuple[str, ...]:
+    """The lanes a request on (backend, voice) holds while it streams."""
+    if backend == "chatterbox":
+        return ("charlie",)
+    if backend == "rvc":
+        # The RVC sidecar is Charlie's; a voice sourced from Kokoro needs nicole's lane too.
+        source = getattr(engine, "source_backend", None)
+        return ("charlie",) if source and source(voice) == "chatterbox" else LANES
+    return ("reader",)  # kokoro, piper
+
+
 def _fragments_for(backend: str, text: str) -> list[str]:
     """Split text into synth fragments. The Chatterbox quality path delivers
     each fragment whole at RTF ~0.8, so it uses the ramping cap -- a small
@@ -175,7 +195,7 @@ class _LeasedStreamingResponse(StreamingResponse):
 
 
 async def _pcm_frames(engine, voice, params, fragments, gpu_queue, lease: _SlotLease):
-    """Stream PCM byte chunks for the fragments, holding the single GPU slot for
+    """Stream PCM byte chunks for the fragments, holding the request's GPU slot for
     the whole stream and releasing it (in finally) once the worker thread is
     done -- even on cancellation / client disconnect. The caller must have
     already admitted + acquired the slot; taking the lease first thing tells
@@ -213,7 +233,7 @@ async def _pcm_frames(engine, voice, params, fragments, gpu_queue, lease: _SlotL
                         item = await asyncio.wait_for(queue.get(), GEN_TIMEOUT_S)
                     except TimeoutError:
                         # No PCM for GEN_TIMEOUT_S: the worker thread is stuck on a
-                        # GPU call that can't be cancelled, so it holds the single
+                        # GPU call that can't be cancelled, so it holds its
                         # GPU slot forever and every later request would hang
                         # behind it. A Python thread can't be killed; the only
                         # clean recovery is to exit and let systemd respawn. Break
@@ -234,7 +254,7 @@ async def _pcm_frames(engine, voice, params, fragments, gpu_queue, lease: _SlotL
                     _do_shutdown()
                 else:
                     # Hold the GPU slot until the worker thread has actually
-                    # finished -- even on client disconnect -- so the single-GPU
+                    # finished -- even on client disconnect -- so the one-per-card
                     # serialization invariant holds and no thread is orphaned.
                     await asyncio.shield(fut)
             if wedged:
@@ -244,7 +264,7 @@ async def _pcm_frames(engine, voice, params, fragments, gpu_queue, lease: _SlotL
 
 
 class _GpuQueue:
-    """Bounded FIFO admission in front of the single GPU slot.
+    """Bounded FIFO admission in front of one card's GPU slot (a lane, see LANES).
 
     Replaces the old "503 the moment the slot is busy" with a wait queue:
     concurrent callers line up on the semaphore (asyncio wakes waiters in FIFO
@@ -256,8 +276,7 @@ class _GpuQueue:
     bump are one atomic step (no ``await`` between them), so two concurrent
     requests cannot both slip past a nearly-full cap. Only *after* admission do
     we ``await`` the actual GPU slot. The slot itself is still a Semaphore(1),
-    so the single-GPU serialization invariant is unchanged -- exactly one
-    request touches the GPU at a time.
+    so exactly one request touches that card at a time.
     """
 
     def __init__(self, max_depth: int):
@@ -284,6 +303,10 @@ class _GpuQueue:
     async def acquire(self) -> None:
         await self._slot.acquire()
 
+    def unacquire(self) -> None:
+        # Give the slot back but keep the admission (_Slots undoes admissions itself).
+        self._slot.release()
+
     def release(self) -> None:
         self._slot.release()
         self._depth -= 1
@@ -291,6 +314,42 @@ class _GpuQueue:
     @property
     def depth(self) -> int:
         return self._depth
+
+
+class _Slots:
+    """The lanes one request holds (see LANES), with _GpuQueue's interface, so the route,
+    _SlotLease and _pcm_frames treat them as one slot. Admission is all or nothing and stays
+    synchronous; the lanes are taken in order and given back together."""
+
+    def __init__(self, lanes: tuple[_GpuQueue, ...]):
+        self._lanes = lanes
+
+    def try_admit(self) -> bool:
+        for i, lane in enumerate(self._lanes):
+            if not lane.try_admit():
+                for admitted in self._lanes[:i]:
+                    admitted.undo_admit()
+                return False
+        return True
+
+    def undo_admit(self) -> None:
+        for lane in self._lanes:
+            lane.undo_admit()
+
+    async def acquire(self) -> None:
+        held = []
+        try:
+            for lane in self._lanes:
+                await lane.acquire()
+                held.append(lane)
+        except BaseException:
+            for lane in held:  # cancelled while waiting for a later lane
+                lane.unacquire()
+            raise
+
+    def release(self) -> None:
+        for lane in reversed(self._lanes):
+            lane.release()
 
 
 def create_app(
@@ -320,8 +379,12 @@ def create_app(
     app.state.registry = registry
     app.state.library = library
 
-    gpu_queue = _GpuQueue(max_queue)
-    app.state.gpu_queue = gpu_queue  # observable for tests / diagnostics
+    lanes = {name: _GpuQueue(max_queue) for name in LANES}
+    app.state.gpu_lanes = lanes  # observable for tests / diagnostics
+
+    def slots_for(backend: str, engine, voice: str) -> _Slots:
+        return _Slots(tuple(lanes[name] for name in _lanes_for(backend, engine, voice)))
+
     lexicon = Lexicon(LEXICON_PATH)
 
     def require_token(authorization: str | None = Header(default=None)):
@@ -401,9 +464,9 @@ def create_app(
             ]
         return out
 
-    async def _admit_or(busy):
+    async def _admit_or(gpu_queue, busy):
         # Reserve a queue spot (atomic cap-check), then wait our turn for the
-        # single GPU slot. Returns True once the slot is held; on a full queue
+        # request's GPU slot. Returns True once the slot is held; on a full queue
         # calls busy() and returns False. If cancelled while still waiting,
         # undoes the admission. The caller owns releasing the slot via the
         # _pcm_frames finally once it starts streaming.
@@ -426,7 +489,8 @@ def create_app(
         async def busy():
             raise HTTPException(status_code=503, detail="busy")
 
-        await _admit_or(busy)
+        gpu_queue = slots_for(req.backend, engine, req.voice)
+        await _admit_or(gpu_queue, busy)
         lease = _SlotLease(gpu_queue)
         try:
             params = request_params(req.params)
@@ -478,7 +542,8 @@ def create_app(
                 async def busy():
                     await ws.send_json({"type": "error", "detail": "busy"})
 
-                if not await _admit_or(busy):
+                gpu_queue = slots_for(req.backend, engine, req.voice)
+                if not await _admit_or(gpu_queue, busy):
                     continue
                 lease = _SlotLease(gpu_queue)
                 try:
@@ -511,7 +576,7 @@ def create_app(
     add_charlie_routes(
         app,
         registry,
-        gpu_queue,
+        lanes["charlie"],  # every request that uses Charlie's engines holds this lane
         charlie,
         auth,
         stop_llm=lambda: stop_llm(),

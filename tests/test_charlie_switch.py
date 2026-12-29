@@ -116,7 +116,7 @@ def test_off_frees_and_unpublishes(tmp_path, monkeypatch):
         assert reg.chatterbox is None and reg.rvc is None
         r = _speak(c, "rvc", "charlie")
         assert r.status_code == 400 and "homo" in r.json()["detail"]
-        assert app.state.gpu_queue.depth == 0  # the drop gave its slot back
+        assert app.state.gpu_lanes["charlie"].depth == 0  # the drop gave its slot back
 
 
 def test_off_when_already_off_frees_nothing(tmp_path, monkeypatch):
@@ -166,7 +166,8 @@ def test_off_waits_for_a_playing_charlie_stream(tmp_path, monkeypatch):
         out = {}
         playing = threading.Thread(target=lambda: out.setdefault("play", _speak(c, "chatterbox")))
         playing.start()
-        assert _until(lambda: app.state.gpu_queue.depth == 1)  # the stream holds the slot
+        # the stream holds Charlie's lane
+        assert _until(lambda: app.state.gpu_lanes["charlie"].depth == 1)
         dropping = threading.Thread(target=lambda: out.setdefault("off", c.post("/charlie/off")))
         dropping.start()
         try:

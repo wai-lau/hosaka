@@ -20,7 +20,7 @@ Rules for one part of the tree load on their own when a matching file is read or
 - `venvs.md`: install order and version pins (setup scripts, `pyproject.toml`).
 - `engines.md`: Chatterbox, RVC, Piper, the offered voices, GPU placement
   (`hosaka/server/engines/`, `hosaka/config.py`).
-- `server.md`: the one-GPU-slot guards (`hosaka/server/app.py`).
+- `server.md`: the GPU-slot guards, one slot per card (`hosaka/server/app.py`).
 - `services.md`: systemd units, GPU modes, the droplet (`scripts/`, `deploy/`).
 
 Procedures are skills (`.claude/skills/`): `diagnose-audio-gaps` for gaps, stutter, a

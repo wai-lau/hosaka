@@ -50,8 +50,9 @@ above. A knob that is sent always wins.
 Response: `200`, `Content-Type: application/octet-stream` — a chunked stream of
 raw float32 LE PCM (24 kHz mono). Concatenate chunks and play, or pipe to a PCM
 player. `400` for an unknown backend/voice. `503` only when the request queue is
-full: requests normally wait in a bounded FIFO for the single GPU slot rather
-than being rejected.
+full: requests normally wait in a bounded FIFO for their card's GPU slot rather
+than being rejected. nicole and GLaDOS share one slot and Charlie has the other, so they
+never wait for each other.
 
 ## WS /v1/audio/stream
 Persistent-session variant for a web client. Send one JSON message per utterance
@@ -79,7 +80,7 @@ Load or drop Charlie in the running server; `scripts/gpu_mode.sh` calls these fo
 homo and for leaving it. Both need the token, are idempotent and answer like
 `GET /charlie` once done. `on` builds and warms Charlie outside the GPU slot (31 to 80 s;
 nicole keeps serving), then publishes it; a failed build answers 500 and leaves Charlie off.
-`off` refuses new Charlie requests at once, waits for the GPU slot so a Charlie stream
+`off` refuses new Charlie requests at once, waits for Charlie's GPU slot so a Charlie stream
 already playing or queued finishes, then frees the memory. A server built without a
 `CharlieControl` (the droplet's GLaDOS container) answers 501.
 

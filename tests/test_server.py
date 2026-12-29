@@ -453,7 +453,7 @@ def test_ws_client_gone_while_queued_releases_slot(tmp_path):
             await b  # B: start send fails, handler exits quietly
             assert not any(m["type"] == "websocket.send" and m.get("bytes") for m in sent)
 
-            assert app.state.gpu_queue.depth == 0
+            assert app.state.gpu_lanes["reader"].depth == 0
             c = await asyncio.wait_for(ac.post("/v1/audio/speech", json=KOKORO_REQ), 3)
             assert c.status_code == 200
 
@@ -508,7 +508,7 @@ def test_http_client_gone_while_queued_releases_slot(tmp_path):
             with pytest.raises(ClientDisconnect):  # surfaces out of the app
                 await b
 
-            assert app.state.gpu_queue.depth == 0
+            assert app.state.gpu_lanes["reader"].depth == 0
             c = await asyncio.wait_for(ac.post("/v1/audio/speech", json=KOKORO_REQ), 3)
             assert c.status_code == 200
 
@@ -706,3 +706,169 @@ def test_piper_only_kokoro_request_errors_cleanly(tmp_path):
         msg = ws.receive_json()
         assert msg["type"] == "error"
         assert "unavailable" in msg["detail"]
+
+
+# --- one GPU lane per card: nicole and Charlie no longer wait for each other -------------
+
+CB_REQ = {"input": "hi", "backend": "chatterbox", "voice": ""}
+
+
+class LaneRvc(GatedEngine):
+    """A gated RVC engine whose voices source from the given backends."""
+
+    def __init__(self, sources):
+        super().__init__()
+        self._sources = sources
+        self.voice_ids = list(sources)
+
+    def source_backend(self, voice):
+        return self._sources[voice]
+
+
+def _lanes_app(tmp_path, **engines):
+    reg = EngineRegistry(**engines)
+    return create_app(reg, VoiceLibrary(tmp_path / "v"), do_warmup=False)
+
+
+def test_nicole_speaks_while_charlie_holds_the_5070ti(tmp_path):
+    charlie = GatedEngine()
+    app = _lanes_app(tmp_path, kokoro=FakeEngine(), chatterbox=charlie)
+
+    async def scenario():
+        async with _async_client(app) as ac:
+            a = asyncio.create_task(ac.post("/v1/audio/speech", json=CB_REQ))
+            await _wait(charlie.entered)  # Charlie is mid-line
+            nicole = await asyncio.wait_for(ac.post("/v1/audio/speech", json=KOKORO_REQ), 3)
+            assert nicole.status_code == 200
+            assert not a.done()
+            charlie.gate.set()
+            assert (await a).status_code == 200
+        assert app.state.gpu_lanes["charlie"].depth == 0
+        assert app.state.gpu_lanes["reader"].depth == 0
+
+    asyncio.run(scenario())
+
+
+def test_two_charlie_requests_still_take_turns(tmp_path):
+    charlie = GatedEngine()
+    app = _lanes_app(tmp_path, kokoro=FakeEngine(), chatterbox=charlie)
+
+    async def scenario():
+        async with _async_client(app) as ac:
+            a = asyncio.create_task(ac.post("/v1/audio/speech", json=CB_REQ))
+            await _wait(charlie.entered)
+            b = asyncio.create_task(ac.post("/v1/audio/speech", json=CB_REQ))
+            await asyncio.sleep(0.2)
+            assert not b.done()  # one request per card at a time
+            assert app.state.gpu_lanes["charlie"].depth == 2
+            charlie.gate.set()
+            ra, rb = await asyncio.gather(a, b)
+            assert ra.status_code == rb.status_code == 200
+
+    asyncio.run(scenario())
+
+
+def test_glados_rides_with_nicole(tmp_path):
+    reader = GatedEngine()
+    piper = PiperFakeEngine()
+    app = _lanes_app(tmp_path, kokoro=reader, chatterbox=FakeEngine(), piper=piper)
+    glados = {"input": "hi", "backend": "piper", "voice": "glados"}
+
+    async def scenario():
+        async with _async_client(app) as ac:
+            a = asyncio.create_task(ac.post("/v1/audio/speech", json=KOKORO_REQ))
+            await _wait(reader.entered)
+            b = asyncio.create_task(ac.post("/v1/audio/speech", json=glados))
+            await asyncio.sleep(0.2)
+            assert not b.done()
+            reader.gate.set()
+            ra, rb = await asyncio.gather(a, b)
+            assert ra.status_code == rb.status_code == 200
+
+    asyncio.run(scenario())
+
+
+def test_an_rvc_voice_sourced_from_kokoro_holds_both_lanes(tmp_path):
+    # Its source runs on nicole's engine: nicole must wait, or two threads share Kokoro.
+    rvc = LaneRvc({"charlie": "chatterbox", "kokoro_char": "kokoro"})
+    app = _lanes_app(tmp_path, kokoro=FakeEngine(), chatterbox=FakeEngine(), rvc=rvc)
+    req = {"input": "hi", "backend": "rvc", "voice": "kokoro_char"}
+
+    async def scenario():
+        async with _async_client(app) as ac:
+            a = asyncio.create_task(ac.post("/v1/audio/speech", json=req))
+            await _wait(rvc.entered)
+            b = asyncio.create_task(ac.post("/v1/audio/speech", json=KOKORO_REQ))
+            await asyncio.sleep(0.2)
+            assert not b.done()
+            rvc.gate.set()
+            ra, rb = await asyncio.gather(a, b)
+            assert ra.status_code == rb.status_code == 200
+        assert all(lane.depth == 0 for lane in app.state.gpu_lanes.values())
+
+    asyncio.run(scenario())
+
+
+def test_a_chatterbox_sourced_rvc_voice_leaves_nicole_free(tmp_path):
+    rvc = LaneRvc({"charlie": "chatterbox"})
+    app = _lanes_app(tmp_path, kokoro=FakeEngine(), chatterbox=FakeEngine(), rvc=rvc)
+    req = {"input": "hi", "backend": "rvc", "voice": "charlie"}
+
+    async def scenario():
+        async with _async_client(app) as ac:
+            a = asyncio.create_task(ac.post("/v1/audio/speech", json=req))
+            await _wait(rvc.entered)
+            nicole = await asyncio.wait_for(ac.post("/v1/audio/speech", json=KOKORO_REQ), 3)
+            assert nicole.status_code == 200
+            rvc.gate.set()
+            assert (await a).status_code == 200
+
+    asyncio.run(scenario())
+
+
+def test_a_full_charlie_lane_turns_away_charlie_only(tmp_path):
+    charlie = GatedEngine()
+    reg = EngineRegistry(kokoro=FakeEngine(), chatterbox=charlie)
+    app = create_app(reg, VoiceLibrary(tmp_path / "v"), do_warmup=False, max_queue=1)
+
+    async def scenario():
+        async with _async_client(app) as ac:
+            a = asyncio.create_task(ac.post("/v1/audio/speech", json=CB_REQ))
+            await _wait(charlie.entered)
+            assert (await ac.post("/v1/audio/speech", json=CB_REQ)).status_code == 503
+            assert (await ac.post("/v1/audio/speech", json=KOKORO_REQ)).status_code == 200
+            charlie.gate.set()
+            assert (await a).status_code == 200
+
+    asyncio.run(scenario())
+
+
+def test_cancelled_while_waiting_for_the_second_lane_gives_the_first_back(tmp_path):
+    # A two-lane request that holds Charlie's lane and is cancelled while it waits for
+    # nicole's must give Charlie's lane back, or Charlie wedges.
+    from hosaka.server.app import _GpuQueue, _Slots
+
+    async def scenario():
+        charlie, reader = _GpuQueue(4), _GpuQueue(4)
+        await reader.acquire()  # nicole is speaking
+        both = _Slots((charlie, reader))
+        assert both.try_admit()
+        task = asyncio.create_task(both.acquire())
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        both.undo_admit()
+        assert charlie.depth == 0
+        await asyncio.wait_for(charlie.acquire(), 1)  # free again
+
+    asyncio.run(scenario())
+
+
+def test_admission_is_all_or_nothing(tmp_path):
+    from hosaka.server.app import _GpuQueue, _Slots
+
+    charlie, reader = _GpuQueue(1), _GpuQueue(1)
+    assert reader.try_admit()  # nicole's lane is full
+    assert not _Slots((charlie, reader)).try_admit()
+    assert charlie.depth == 0  # the first lane's spot was given back

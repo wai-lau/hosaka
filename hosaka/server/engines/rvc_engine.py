@@ -63,6 +63,11 @@ class RvcEngine:
         self._src_cache = source_cache if source_cache is not None else PcmCache(0)
         atexit.register(self.close)
 
+    def source_backend(self, voice: str) -> str:
+        """The backend that makes this voice's source audio ("kokoro", "chatterbox"): the
+        server holds that engine's GPU lane too while the voice streams."""
+        return self._voices[voice].get("source_backend", "kokoro")
+
     def _ensure_proc(self) -> subprocess.Popen:
         if self._proc is None or self._proc.poll() is not None:
             self._proc = subprocess.Popen(

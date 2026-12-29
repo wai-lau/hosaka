@@ -145,8 +145,8 @@ sentence 22.05k→24k. One sidecar serves multiple voices (the request carries t
 voice id), so adding a character = drop a model + one `PIPER_VOICES` entry in
 `config.py`. If `.venv-piper` or the model files are absent the engine is simply
 not built and the server runs Kokoro + Chatterbox as before. Piper is CPU-bound
-but for now still routes through the same GPU admission queue as the other
-backends (serialized); letting it bypass the queue is a possible follow-up.
+and shares nicole's admission lane (one slot per card, see "Request path"), so it
+never waits for Charlie.
 
 ### Character voices 2: RVC
 
@@ -206,10 +206,10 @@ ONE held GPU slot:
 
 The source engine runs in the server process and RVC in the sidecar process, so
 `app.py`'s request path, GPU queue, and serialization are completely unchanged.
-Both GPU operations run sequentially inside
-the one held slot per request. The two CUDA contexts coexist at roughly
-2.2 GB (server, slim Chatterbox) + 0.9 GB (sidecar) ≈ 3.1 GB of 16 (5.4 GB with the
-fp32 build).
+Both GPU operations run sequentially inside the one held `charlie` lane per
+request (an RVC voice sourced from Kokoro also holds nicole's lane). The two CUDA
+contexts coexist at roughly 2.2 GB (server, slim Chatterbox) + 0.9 GB (sidecar)
+≈ 3.1 GB of 16 (5.4 GB with the fp32 build).
 
 `resolve_source()` in `config.py` validates the configured source against the
 declared `(gender, accent)` tuple and raises a loud `ValueError` on mismatch so
@@ -239,11 +239,18 @@ other engines unchanged.
 `POST /v1/audio/speech` →
 
 1. Resolve the backend (`400` if unknown).
-2. Admit to the bounded request queue, then wait for the single-GPU slot.
-   Concurrent callers line up FIFO and are served one at a time; the cap check +
-   reserve are atomic (no `await` between them), so they can't both slip past a
-   full queue. Only when the queue is full (depth `MAX_QUEUE`) does a request get
-   `503`.
+2. Admit to the bounded request queue of its card, then wait for that card's GPU
+   slot. There is one lane per card (`LANES` in `app.py`): `charlie` for Chatterbox
+   and the RVC sidecar on the 5070 Ti, `reader` for Kokoro on the GTX 1660 and for
+   Piper (CPU). A request holds every lane its engines touch (an RVC voice sourced
+   from Kokoro holds both), taken in a fixed order so two requests cannot deadlock.
+   Concurrent callers on a lane line up FIFO and are served one at a time; the cap
+   check + reserve are atomic (no `await` between them) and all or nothing across
+   lanes, so they can't both slip past a full queue. Only when a lane is full (depth
+   `MAX_QUEUE`) does a request get `503`. Until 2026-12-29 one slot served every
+   card, so a nicole line waited 10.6 s behind a Charlie line; measured that day in
+   one process, nicole's first chunk took 0.53 s both alone and while Charlie
+   spoke, and Charlie's real-time factor stayed at 1.37.
 3. Normalize clock times (`hosaka/normalize.py` — `HH:MM`/am-pm and bare
    `1am` → words, so Chatterbox stops reading `13:45` as "thirteen thousand";
    the meridiem is rendered `A.M`/`P.M` because espeak reads `one AM` as the
@@ -266,13 +273,13 @@ other engines unchanged.
    thread (`run_in_executor`), pushing PCM bytes (or an exception) into an
    `asyncio.Queue`; an async generator drains the queue into a `StreamingResponse`.
 5. The GPU slot is held until the worker thread has actually finished (the future
-   is `shield`-awaited), even on client disconnect — preserving the single-GPU
+   is `shield`-awaited), even on client disconnect — preserving the one-per-card
    serialization invariant and surfacing engine errors instead of returning a
    silently truncated `200`.
 6. A **per-generation watchdog** guards the slot: each queue read waits at most
    `GEN_TIMEOUT_S` (default 120s). If a generation makes no progress for that long
    the worker thread is presumed wedged on an uncancellable GPU call — it would
-   hold the single slot forever and hang every later request behind it. A Python
+   hold its slot forever and hang every later request behind it. A Python
    thread can't be killed, so the only clean recovery is `_do_shutdown()` (same
    exit path as a fatal CUDA error); systemd respawns clean. This converts the
    old silent infinite hang into a bounded blip + restart.
