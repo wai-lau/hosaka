@@ -47,7 +47,8 @@ def test_kokoro_streams_audio():
 
 
 @pytest.mark.gpu
-def test_chatterbox_clones_from_seed(tmp_path):
+@pytest.mark.parametrize("slim", [True, False])
+def test_chatterbox_clones_from_seed(tmp_path, slim):
     import soundfile as sf
 
     from hosaka.config import SAMPLE_RATE
@@ -68,10 +69,19 @@ def test_chatterbox_clones_from_seed(tmp_path):
     lib = VoiceLibrary(tmp_path / "voices")
     lib.add("seed1", seed_path, source="kokoro")
 
-    eng = ChatterboxEngine(lib)
-    chunks = list(
-        eng.stream(
-            "Now cloned.", "seed1", {"exaggeration": 0.5, "cfg_weight": 0.4, "temperature": 0.8}
-        )
-    )
+    eng = ChatterboxEngine(lib, slim=slim)
+    knobs = {"exaggeration": 0.5, "cfg_weight": 0.4, "temperature": 0.8}
+    chunks = list(eng.stream("Now cloned.", "seed1", knobs))
     assert chunks and chunks[0].dtype == np.float32
+    if slim:
+        import torch
+
+        m = eng.model
+        assert next(m.t3.parameters()).dtype == torch.float16
+        assert next(m.t3.parameters()).is_cuda and next(m.s3gen.flow.parameters()).is_cuda
+        assert next(m.s3gen.flow.parameters()).dtype == torch.float16
+        # the parts that only read the clip never reach the card
+        assert not next(m.s3gen.tokenizer.parameters()).is_cuda
+        assert not next(m.ve.parameters()).is_cuda
+        list(eng.stream("Once more.", "seed1", {**knobs, "exaggeration": 0.85}))
+        assert len(eng._conds) == 1, "the clip was read again"

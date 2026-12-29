@@ -52,6 +52,11 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
   `_fragments_for`); realtime is the Kokoro preset path. Details: `ARCHITECTURE.md`
   "Realtime vs quality".
 - Skip bf16: T3 is overhead-bound (no gain) and a full cast crashes the s3tokenizer FFT.
+- **Chatterbox runs slim** (`CHATTERBOX_SLIM`): T3 and S3Gen's flow in fp16 on the card,
+  the vocoder fp32, and everything that only reads the reference clip (s3tokenizer,
+  speaker and voice encoders) stays on the CPU, used once per voice. Keep the vocoder and
+  the s3tokenizer in fp32. A change here is checked by ear against the files in
+  `.archaeology/charlie-small/` (same seed: same length, likeness 1.00).
 - A lone RTF ~2.0 reading means the GPU is degrading toward a crash: re-measure after a
   clean restart, don't "fix" the model. Gaps or a slow voice: use the
   `diagnose-audio-gaps` skill before changing code.

@@ -82,10 +82,17 @@ voices AND hits <1s on this card. So the work is split:
 | **RVC v2** (GPU sidecar) | converted character voices (Charlie) | retrieval-based voice conversion; per-voice source engine -- Charlie sources from a Chatterbox clone (emotion) then RVC locks the timbre; GPU but tiny (~0.5-1 GB VRAM) | quality path, ~4-5s to first audio |
 | **Parler-TTS Mini** (offline) | style-prompt voice authoring | only model that designs a voice from words | irrelevant (offline) |
 
-Kokoro and Chatterbox stay pinned in VRAM (~5-6 GB of 16); Piper runs CPU-only
-(models in RAM) in an isolated sidecar, so it never competes for VRAM and could
-run concurrently with the GPU engines. The RVC sidecar holds an additional
-~0.5-1 GB of VRAM in its own process when active.
+Kokoro and Chatterbox stay pinned in VRAM; Piper runs CPU-only (models in RAM) in an
+isolated sidecar, so it never competes for VRAM and could run concurrently with the GPU
+engines. The RVC sidecar holds an additional ~0.9 GB of VRAM in its own process when
+active. Chatterbox runs slim (`CHATTERBOX_SLIM`, owner choice 2026-12-29 after an A/B by
+ear): it loads on the CPU, reads each reference clip there once per voice (the speech
+tokenizer, the speaker and voice encoders never reach the card), and puts T3 and S3Gen's
+flow on the card in fp16, the vocoder in fp32. Charlie with RVC then takes about 3.1 GB of
+the 5070 Ti against 5.4 GB for the whole fp32 model, at the same voice-encoder likeness
+(0.99); the fp16 flow moves the sound by 0.06 dB of log-mel on the same tokens. Both
+processes empty the torch cache after each request, so the working memory goes back
+between lines. `CHATTERBOX_SLIM = False` brings the fp32 build back.
 
 ### The bake-once idea
 
@@ -115,7 +122,9 @@ Benchmarked on the 5070 Ti + WSL2:
 Fast realtime cloning is a deferred follow-up: **Chatterbox-Turbo** (now on HF,
 distilled 1-step vocoder, 350M, ~RTF 0.5) or XTTS-v2 — a model swap with quality
 re-validation, not a kernel tweak (bf16 does not help here: T3 is overhead-bound,
-not flop-bound, and a full bf16 cast crashes the s3tokenizer FFT).
+not flop-bound, and a full bf16 cast crashes the s3tokenizer FFT). Turbo also ignores
+`exaggeration` and `cfg_weight`. The slim build's fp16 is for memory, not speed, and
+keeps the s3tokenizer on the CPU in fp32.
 
 ### Character voices (Piper)
 
@@ -199,7 +208,8 @@ The source engine runs in the server process and RVC in the sidecar process, so
 `app.py`'s request path, GPU queue, and serialization are completely unchanged.
 Both GPU operations run sequentially inside
 the one held slot per request. The two CUDA contexts coexist at roughly
-5-6 GB (server) + 0.5-1 GB (sidecar) ≈ 7 GB of 16.
+2.2 GB (server, slim Chatterbox) + 0.9 GB (sidecar) ≈ 3.1 GB of 16 (5.4 GB with the
+fp32 build).
 
 `resolve_source()` in `config.py` validates the configured source against the
 declared `(gender, accent)` tuple and raises a loud `ValueError` on mismatch so

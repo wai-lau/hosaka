@@ -69,6 +69,13 @@ FIRST_FRAGMENT_MAX_CHARS = 64
 FRAGMENT_GROWTH = 1.1
 CHATTERBOX_MAX_CHARS = 280  # hard per-fragment cap (token-limit safety)
 
+# Charlie's Chatterbox, made smaller (owner choice, 2026-12-29, after an A/B by ear): T3 in
+# fp16, and each reference clip read once on the CPU, so the speech tokenizer and the
+# speaker and voice encoders never reach the card. Same sound and knobs, 5.4 GB of the
+# 5070 Ti down to about 3.1 GB (with RVC). False loads the whole fp32 model on the card as
+# before; it stays one setting away until the small one has run well for some days.
+CHATTERBOX_SLIM = True
+
 # A dash (-- , --- , em/en dash) is a deliberate pause, not a word hyphen. The
 # chunker splits the text there into separate spoken fragments and the server
 # injects this much real silence between them (scaled up for longer dash runs:

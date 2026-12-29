@@ -157,6 +157,16 @@ def convert(rvc, req, out):
     out.flush()
 
 
+def _free_cache():
+    """Hand the request's working memory back to the card between requests (it grew
+    about 0.3 GB over a few lines, 2026-12-29): the 5070 Ti is shared while Charlie is
+    idle. torch comes in with rvc-python, so it is already loaded here."""
+    import torch
+
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def main():
     # rvc-python and fairseq are chatty on stdout (print() + INFO logging), but
     # fd 1 is our binary protocol pipe to the engine. Save the real stdout for
@@ -187,6 +197,7 @@ def main():
             convert(voices[vid], req, out)
             out.write(pack_end())
             out.flush()
+            _free_cache()
         except Exception as exc:  # stay alive; report THIS request's failure
             out.write(pack_error(f"{type(exc).__name__}: {exc}"))
             out.flush()

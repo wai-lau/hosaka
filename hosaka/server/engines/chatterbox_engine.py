@@ -5,8 +5,12 @@ import torch
 from chatterbox.tts import ChatterboxTTS
 from scipy.signal import resample_poly
 
-from hosaka.config import SAMPLE_RATE
+from hosaka.config import CHATTERBOX_SLIM, SAMPLE_RATE
 from hosaka.library import VoiceLibrary
+
+
+def _half(v):
+    return v.half() if torch.is_tensor(v) and v.is_floating_point() else v
 
 
 class ChatterboxEngine:
@@ -19,13 +23,79 @@ class ChatterboxEngine:
     fragment's playback, so audio stays smooth at the cost of ~1-2s before
     the first fragment is heard. Keeps the full knob set
     (exaggeration / cfg_weight / temperature).
+
+    slim (CHATTERBOX_SLIM): the model loads on the CPU, each reference clip's
+    conditionals are made there once per voice and kept, and only what speaking needs
+    goes to the card: T3 and S3Gen's flow in fp16, the vocoder in fp32 (its STFT needs
+    fp32), and the torch cache is emptied after each fragment. Measured 2026-12-29 with
+    RVC: 3.1 GB of the 5070 Ti against 5.4 GB, voice-encoder likeness 0.99 for both; the
+    fp16 flow moved the sound by 0.06 dB of log-mel on the same tokens. Not slim: the
+    whole model in fp32 on the card, and the clip re-read on every request.
     """
 
-    def __init__(self, library: VoiceLibrary, device: str = "cuda"):
+    def __init__(self, library: VoiceLibrary, device: str = "cuda", slim: bool = CHATTERBOX_SLIM):
         self.library = library
         self.device = device
-        self.model = ChatterboxTTS.from_pretrained(device=device)
+        self.slim = slim
+        self._conds = {}  # slim: (voice, clip path, mtime) -> Conditionals on the card
+        if slim:
+            self.model = ChatterboxTTS.from_pretrained(device="cpu")
+            self._move_to_card(torch.device(device))
+        else:
+            self.model = ChatterboxTTS.from_pretrained(device=device)
         self.sr = int(self.model.sr)
+
+    def _move_to_card(self, dev) -> None:
+        m = self.model
+        self._builtin = m.conds  # the model's own voice (conds.pt), still on the CPU
+        # S3Gen finds its device through the speech tokenizer, which stays on the CPU, so
+        # this one instance answers with the card instead.
+        cls = type(m.s3gen)
+        m.s3gen.__class__ = type(cls.__name__, (cls,), {"device": property(lambda _s: dev)})
+        m.t3.to(device=dev, dtype=torch.float16)
+        m.s3gen.flow.to(device=dev, dtype=torch.float16)
+        m.s3gen.mel2wav.to(dev)
+        flow_inference = m.s3gen.flow.inference
+
+        def inference(*args, **kw):
+            # the reference's mel and x-vector come in fp32; the vocoder wants fp32 back
+            kw = {k: _half(v) for k, v in kw.items()}
+            mels, rest = flow_inference(*args, **kw)
+            return mels.float(), rest
+
+        m.s3gen.flow.inference = inference
+        m.s3gen.trim_fade = m.s3gen.trim_fade.to(dev)
+        m.device = dev
+        to_t3 = m.t3.prepare_conditioning
+
+        def prepare_conditioning(t3_cond):
+            # generate() rebuilds the conditionals in fp32 whenever the intensity differs
+            t3_cond.to(device=dev, dtype=torch.float16)
+            return to_t3(t3_cond)
+
+        m.t3.prepare_conditioning = prepare_conditioning
+
+    def _conds_for(self, voice):
+        """The voice's conditionals on the card, made from its clip once (on the CPU)."""
+        ref = self.library.path_for(voice) if voice else None
+        key = (voice, str(ref), ref.stat().st_mtime_ns if ref is not None else 0)
+        cached = self._conds.get(key)
+        if cached is not None:
+            return cached
+        m, dev = self.model, self.model.device
+        if ref is None:
+            conds = self._builtin
+        else:
+            m.device = torch.device("cpu")  # prepare_conditionals places its tensors here
+            try:
+                m.prepare_conditionals(str(ref))
+            finally:
+                m.device = dev
+            conds = m.conds
+        conds.t3.to(device=dev, dtype=torch.float16)
+        conds.gen = {k: v.to(dev) if torch.is_tensor(v) else v for k, v in conds.gen.items()}
+        self._conds[key] = conds
+        return conds
 
     def release(self) -> None:
         """Free the model's GPU memory: GPU mode leaving homo drops Charlie in the
@@ -33,6 +103,8 @@ class ChatterboxEngine:
         whole drop takes about 1 s and the 5070 Ti gets all but about 0.4 GB back, the
         server's CUDA context there, which stays until the server restarts."""
         self.model = None
+        self._conds = {}
+        self._builtin = None
         gc.collect()
         with torch.cuda.device(self.device):
             torch.cuda.empty_cache()
@@ -44,17 +116,26 @@ class ChatterboxEngine:
     def stream(self, text, voice, params):
         if self.model is None:
             raise RuntimeError("Charlie was unloaded: it loads only in GPU mode homo")
-        ref = self.library.path_for(voice)
         kw = dict(
             exaggeration=float(params.get("exaggeration", 0.5)),
             cfg_weight=float(params.get("cfg_weight", 0.4)),
             temperature=float(params.get("temperature", 0.8)),
         )
-        if ref is not None:
-            kw["audio_prompt_path"] = str(ref)
+        if self.slim:
+            self.model.conds = self._conds_for(voice)  # no clip: the model's own voice
+        else:
+            ref = self.library.path_for(voice)
+            if ref is not None:
+                kw["audio_prompt_path"] = str(ref)
         with torch.inference_mode():
             wav = self.model.generate(text, **kw)
-        arr = wav.detach().cpu().numpy().astype(np.float32).reshape(-1)
+        arr = wav.detach().float().cpu().numpy().astype(np.float32).reshape(-1)
+        if self.slim:
+            # Hand the fragment's working memory back between lines (about 0.5 GB): the
+            # card is shared with other work while Charlie is idle.
+            del wav
+            with torch.cuda.device(self.device):
+                torch.cuda.empty_cache()
         if self.sr != SAMPLE_RATE:
             arr = resample_poly(arr, SAMPLE_RATE, self.sr).astype(np.float32)
         yield np.ascontiguousarray(arr)
