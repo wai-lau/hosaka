@@ -183,7 +183,11 @@ keep() {
   refuse_if_qwen_holds_gpu 2>/dev/null || return 0
   held_off && return 0
   free=$(room room) || return 0
+  # A Qwen request writes the flag off each time (mates qwen-gpu-take): one that came in
+  # while the card was read, or between the two lines below, wins.
+  held_off && return 0
   set_charlie on
+  charlie_flag || return 0
   if [ "$(server_env HOSAKA_GLADOS)" = 0 ]; then
     no_users || return 0 # try again next round
     systemctl --user restart hosaka-server

@@ -713,3 +713,15 @@ def test_a_mode_verb_waits_for_a_switch_already_running(tmp_path):
         assert _log(tmp_path) == ""
     assert verb.wait(timeout=10) == 0
     assert "POST /charlie/on" in _log(tmp_path)
+
+
+def test_a_qwen_request_while_keep_reads_the_card_wins(tmp_path):
+    # Qwen's take writes the flag off on every request: one that lands while keep reads
+    # the card must stop the load (here the fake nvidia-smi plays that request).
+    bindir, env = _keep(tmp_path)
+    flagf = tmp_path / "xdg" / "hosaka" / "charlie"
+    (bindir / "nvidia-smi.exe").write_text(f'#!/bin/sh\necho off > "{flagf}"\necho 11000\n')
+    r = _run(tmp_path, bindir, "keep", **env)
+    assert r.returncode == 0, r.stderr
+    assert _log(tmp_path) == ""
+    assert _charlie(tmp_path) == "off"
