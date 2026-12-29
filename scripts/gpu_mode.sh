@@ -150,7 +150,10 @@ held_off() {
 # keep: Charlie stays loaded in homo (asked for 2026-12-29), the way nicole is. Charlie comes
 # back by itself once the 5070 Ti is free again (Qwen's model unloaded, a game closed), and
 # steps aside when a game or other program leaves too little room beside it, or a Qwen model
-# got loaded beside it (Qwen's newer request wins, as in qwen_lock.sh). It never pushes: it
+# got loaded beside it (Qwen's newer request wins, as in qwen_lock.sh). That step aside is
+# what keeps the card from overfilling: Qwen's loader reads free memory from the WSL driver,
+# which does not see Charlie's (15,011 MiB free there against 12,621 by the Windows reading,
+# measured by mates 2026-12-29), so Qwen takes its full share beside Charlie. It never pushes: it
 # loads only with room to spare (hosaka/gpu_room.py) and not within HOSAKA_KEEP_HOLD_S of a
 # drop, so it cannot race the Qwen load that dropped it. It restarts the server only to undo
 # a Qwen-time start (no GLaDOS), and only with no client connected. Every line goes to

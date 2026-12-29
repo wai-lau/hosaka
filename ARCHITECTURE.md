@@ -479,8 +479,12 @@ reading stays at 290 to 810 MiB, so the step-aside line sits above that, at 1024
 aside leaves about 3.5 GB free, under 4096, so Charlie does not bounce straight back.
 `start_server.sh` applies the same room rule at start. `keep` restarts the server
 only to undo a start made while Qwen held the card (no GLaDOS then), and only with no
-client connected on port 8123. A mode verb and `keep` never run at once
-(`$XDG_STATE_HOME/hosaka/switch.lock`): a verb waits, `keep` skips its round. The other
+client connected on port 8123. Stepping aside for Qwen is what keeps the card from
+overfilling: Qwen's loader reads free memory from the WSL driver, which does not see
+Charlie's (15,011 MiB free there against 12,621 by the Windows reading, measured
+2026-12-29), so beside Charlie it still takes its full 11.9 GB. A mode verb and `keep`
+never run at once (`$XDG_STATE_HOME/hosaka/switch.lock`): a verb waits, `keep` skips its
+round. The other
 modes are explicit asks to keep Charlie off, so `keep` does nothing outside homo.
 
 ```mermaid
