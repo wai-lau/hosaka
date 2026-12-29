@@ -1,5 +1,8 @@
+from pathlib import Path
+
 import pytest
 
+from hosaka import config
 from hosaka.config import RVC_KNOBS, RVC_VOICES, resolve_source
 
 # A Kokoro-sourced voice cfg, for exercising the gender/accent prefix validation
@@ -44,3 +47,17 @@ def test_knobs_reduce_silence_hallucination():
     assert RVC_KNOBS["protect"] == 0.5  # high protect for the source's silent gaps
     assert RVC_KNOBS["index_rate"] == 0.3
     assert set(RVC_KNOBS) == {"index_rate", "f0_method", "protect", "rms_mix_rate"}
+
+
+def test_slim_and_fp32_chatterbox_never_share_cached_sources():
+    # A cached fp32 source must not play as the slim build, or the other way round: run
+    # config.py with each setting and compare the cache versions it computes.
+    src = Path(config.__file__).read_text()
+    assert "CHATTERBOX_SLIM = True" in src
+    versions = set()
+    for slim in (True, False):
+        ns: dict = {"__file__": config.__file__}
+        code = src.replace("CHATTERBOX_SLIM = True", f"CHATTERBOX_SLIM = {slim}")
+        exec(compile(code, config.__file__, "exec"), ns)
+        versions.add(ns["SOURCE_CACHE_VERSION"])
+    assert len(versions) == 2

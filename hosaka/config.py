@@ -130,7 +130,9 @@ MANIFEST_PATH = VOICE_DIR / "manifest.json"
 SOURCE_CACHE_DIR = DATA_DIR / "cache" / "source"  # untracked
 SOURCE_CACHE_RAM_BYTES = 512 * 1024 * 1024  # hot tier, in process memory
 SOURCE_CACHE_DISK_BYTES = 3 * 1024 * 1024 * 1024  # 3 GB durable on disk
-SOURCE_CACHE_VERSION = "1"
+# The slim and fp32 Chatterbox builds keep apart caches, so neither serves the other's
+# audio and switching back finds its own entries again.
+SOURCE_CACHE_VERSION = "1-slim" if CHATTERBOX_SLIM else "1"
 # Custom-pronunciation map ({word: respelling}); applied to input before
 # chunking on every path into the engines. See hosaka/lexicon.py.
 LEXICON_PATH = DATA_DIR / "lexicon.json"
