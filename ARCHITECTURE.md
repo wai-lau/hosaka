@@ -462,13 +462,15 @@ Charlie is meant to be up all the time in homo, the way nicole is (asked for 202
 Every 30 s the gpu-mode service runs `gpu_mode.sh keep`. Charlie comes back by itself once
 the 5070 Ti is free again: Qwen's model unloaded (after its 60 minutes idle, or when Qwen
 work ends) or a game closed. It steps aside when a game or other program leaves less than
-768 MiB beside it, or when a Qwen model got loaded beside it. It never pushes: it loads only
+1024 MiB beside it, or when a Qwen model got loaded beside it. It never pushes: it loads only
 with 4096 MiB free on the card (`hosaka/gpu_room.py`, read with the Windows nvidia-smi),
 and not within 300 s of a drop, so it cannot race the Qwen load that dropped it. Measured
 2026-12-29 on the slim build: Charlie holds about 2.5 GB idle and 2.8 GB at its peak while
-speaking. Loading at 4096 free leaves the other program about 1.3 GB to grow; stepping
-aside at 768 leaves about 3.3 GB free, under 4096, so Charlie does not bounce straight
-back. `start_server.sh` applies the same room rule at start. `keep` restarts the server
+speaking. Loading at 4096 free leaves the other program about 1.3 GB to grow. The Windows
+driver never shows the card full: past it, it moves memory out to system RAM and the
+reading stays at 290 to 810 MiB, so the step-aside line sits above that, at 1024. Stepping
+aside leaves about 3.5 GB free, under 4096, so Charlie does not bounce straight back.
+`start_server.sh` applies the same room rule at start. `keep` restarts the server
 only to undo a start made while Qwen held the card (no GLaDOS then), and only with no
 client connected on port 8123. A mode verb and `keep` never run at once
 (`$XDG_STATE_HOME/hosaka/switch.lock`): a verb waits, `keep` skips its round. The other
@@ -481,7 +483,7 @@ flowchart TD
   R[every 30 s] --> H{homo asked?}
   H -- no --> N[nothing]
   H -- yes --> L{Charlie loaded?}
-  L -- yes --> C{Qwen model, or under 768 MiB free?}
+  L -- yes --> C{Qwen model, or under 1024 MiB free?}
   C -- yes --> D[step aside]
   C -- no --> N
   L -- no --> Q{Qwen model, ollama, or a drop under 300 s ago?}

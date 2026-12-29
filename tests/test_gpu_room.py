@@ -61,6 +61,12 @@ def test_room_and_crowded_thresholds():
     assert not gpu_room.crowded(None)
 
 
+def test_stepping_aside_starts_above_the_drivers_floor():
+    # Filling the card, the Windows driver kept 290 to 810 MiB showing free while it moved
+    # memory out to system RAM (measured 2026-12-29): a full card must read as crowded.
+    assert all(gpu_room.crowded(free) for free in (292, 637, 776, 811))
+
+
 def test_stepping_aside_cannot_bounce_straight_back():
     # Charlie holds about 2.5 GB idle (measured 2026-12-29); dropping it at the yield line
     # must leave less than the room line, or it would load again on the next round.

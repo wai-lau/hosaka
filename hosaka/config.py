@@ -182,11 +182,14 @@ ENGINE_GPU = {"chatterbox": GPU_5070TI, "kokoro": GPU_1660, "rvc": GPU_5070TI}
 # (hosaka/gpu_room.py): it loads only with CHARLIE_ROOM_MIB free there and steps aside when
 # less than CHARLIE_YIELD_MIB is left beside it. Measured 2026-12-29 on the slim build:
 # Charlie holds about 2.5 GB idle and 2.8 GB at its peak while speaking, so loading at
-# 4096 MiB free still leaves the other program about 1.3 GB to grow. Stepping aside at
-# 768 frees about 2.5 GB, which leaves about 3.3 GB free: under 4096, so Charlie does not
-# bounce straight back.
+# 4096 MiB free still leaves the other program about 1.3 GB to grow. The Windows driver
+# never shows the card full: once a program asks for more than is free it moves memory out
+# to the system RAM (that is the push) and the reading stays at 290 to 810 MiB (measured
+# 2026-12-29, filling the card with a test program). So Charlie steps aside under 1024,
+# above that floor. That frees about 2.5 GB and leaves about 3.5 GB free: under 4096, so
+# Charlie does not bounce straight back.
 CHARLIE_ROOM_MIB = 4096
-CHARLIE_YIELD_MIB = 768
+CHARLIE_YIELD_MIB = 1024
 
 # Kokoro voice ids encode (accent, gender) by prefix: a/b = American/British,
 # f/m = female/male. A character's source must be the right gender + accent, but
