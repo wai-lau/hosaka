@@ -23,6 +23,12 @@ if ! refuse_if_qwen_holds_gpu 2>/dev/null; then
   echo "qwen has a model loaded: starting nicole only (no Charlie, no GLaDOS)" >&2
   export HOSAKA_CHARLIE=0 HOSAKA_GLADOS=0
 fi
+# Charlie never pushes another program (a game) off the 5070 Ti: with too little room there,
+# start without it; gpu_mode.sh keep loads it once there is room (hosaka/gpu_room.py).
+if [ "${HOSAKA_CHARLIE:-}" != 0 ] && ! .venv-server/bin/python -m hosaka.gpu_room room >&2; then
+  echo "too little room on the 5070 Ti: starting without Charlie until there is" >&2
+  export HOSAKA_CHARLIE=0
+fi
 # Every model (Kokoro, Chatterbox) is already in the HF cache. Online, Kokoro's
 # KPipeline spends ~80 s on hub round-trips before it builds (measured
 # 2026-11-25: 85 s online vs 4 s offline), which pushed a nicole-only start

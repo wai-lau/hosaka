@@ -13,6 +13,8 @@
 #   emo   -> ollama on, Charlie not loaded
 #   idle  -> ollama off, Charlie not loaded
 #   status-> print one of: homo | lomo | emo | idle | mixed
+#   keep  -> no mode: run every 30 s by the gpu-mode service, it keeps Charlie loaded in
+#            homo (see keep() below)
 #
 # The last verb asked for is kept in $XDG_STATE_HOME/hosaka/gpu-mode so status
 # can tell lomo from emo/idle (all three serve nicole without Charlie): status
@@ -36,6 +38,9 @@ here=$(dirname "$0")
 state=${XDG_STATE_HOME:-$HOME/.local/state}/hosaka/charlie
 asked=${XDG_STATE_HOME:-$HOME/.local/state}/hosaka/gpu-mode
 url=${HOSAKA_URL:-http://127.0.0.1:8123}
+port=${HOSAKA_PORT:-8123}
+lockf=${XDG_STATE_HOME:-$HOME/.local/state}/hosaka/switch.lock
+py=${HOSAKA_PYTHON:-$here/../.venv-dev/bin/python}
 
 ollama_active()  { [ "$(systemctl is-active ollama 2>/dev/null)" = active ]; }
 hosaka_active()  { [ "$(systemctl --user is-active hosaka-server 2>/dev/null)" = active ]; }
@@ -86,6 +91,25 @@ switch_in_place() {
   server 300 -X POST "$url/charlie/$1" >/dev/null
 }
 
+# One switch at a time, whoever asks (the service, ~/bin/homo, keep): a mode verb waits for
+# the one running, keep skips its round. The lock is held until the script exits.
+switch_lock() {
+  mkdir -p "$(dirname "$lockf")"
+  exec 9>> "$lockf"
+  flock "$@" 9
+}
+
+# room room|crowded: hosaka/gpu_room.py reads the 5070 Ti and prints the reading.
+room() { PYTHONPATH="$here/.." "$py" -m hosaka.gpu_room "$1"; }
+
+# No client connected to the server (a remote user's socket, a REPL): a restart would cut
+# them. An ss that fails counts as users.
+no_users() {
+  local out
+  out=$(ss -tnH state established "( sport = :$port )" 2>/dev/null) || return 1
+  [ -z "$out" ]
+}
+
 set_charlie() { mkdir -p "$(dirname "$state")"; echo "$1" > "$state"; }
 set_asked()   { mkdir -p "$(dirname "$asked")"; echo "$1" > "$asked"; }
 asked_lomo()  { [ "$(cat "$asked" 2>/dev/null)" = lomo ]; }
@@ -115,6 +139,69 @@ nicole_only() {
     systemctl --user restart hosaka-server
   fi
 }
+
+# True while Charlie was dropped less than HOSAKA_KEEP_HOLD_S ago: the flag went off then
+# (Qwen's take, a step aside, a failed load).
+held_off() {
+  [ -f "$state" ] && ! charlie_flag || return 1
+  [ $(($(date +%s) - $(stat -c %Y "$state"))) -lt "${HOSAKA_KEEP_HOLD_S:-300}" ]
+}
+
+# keep: Charlie stays loaded in homo (asked for 2026-12-29), the way nicole is. Charlie comes
+# back by itself once the 5070 Ti is free again (Qwen's model unloaded, a game closed), and
+# steps aside when a game or other program leaves too little room beside it, or a Qwen model
+# got loaded beside it (Qwen's newer request wins, as in qwen_lock.sh). It never pushes: it
+# loads only with room to spare (hosaka/gpu_room.py) and not within HOSAKA_KEEP_HOLD_S of a
+# drop, so it cannot race the Qwen load that dropped it. It restarts the server only to undo
+# a Qwen-time start (no GLaDOS), and only with no client connected. Every line goes to
+# stdout: the service logs it.
+keep() {
+  [ "$(cat "$asked" 2>/dev/null)" = homo ] || return 0
+  hosaka_active || return 0 # down: hosaka-health brings it back
+  local live why free
+  live=$(server 3 "$url/charlie") || return 0 # no answer: still starting, or no token
+  case $live in
+    *'"loading"'*) return 0 ;;
+    *'"on"'*)
+      if ! refuse_if_qwen_holds_gpu 2>/dev/null; then
+        why="a Qwen model is loaded"
+      elif why=$(room crowded); then
+        why="$why, too little beside it"
+      else
+        return 0
+      fi
+      set_charlie off
+      if server 300 -X POST "$url/charlie/off" >/dev/null; then
+        echo "keep: Charlie stepped aside ($why)"
+      else
+        echo "keep: Charlie should step aside ($why), but the drop failed"
+      fi
+      return 0
+      ;;
+  esac
+  ollama_active && return 0
+  refuse_if_qwen_holds_gpu 2>/dev/null || return 0
+  held_off && return 0
+  free=$(room room) || return 0
+  set_charlie on
+  if [ "$(server_env HOSAKA_GLADOS)" = 0 ]; then
+    no_users || return 0 # try again next round
+    systemctl --user restart hosaka-server
+    echo "keep: restarted hosaka-server with Charlie and GLaDOS ($free)"
+  elif switch_in_place on; then
+    echo "keep: Charlie is back ($free)"
+  else
+    set_charlie off # held off: the next try comes after HOSAKA_KEEP_HOLD_S
+    echo "keep: Charlie did not load ($free); trying again in ${HOSAKA_KEEP_HOLD_S:-300} s"
+  fi
+}
+
+case "${1:-status}" in
+  homo | lomo | emo | idle)
+    switch_lock -w 600 || { echo "another GPU-mode switch is still running" >&2; exit 1; }
+    ;;
+  keep) switch_lock -n || exit 0 ;;
+esac
 
 case "${1:-status}" in
   homo)
@@ -147,5 +234,6 @@ case "${1:-status}" in
     echo "-> idle (ollama off, nicole up, Charlie off)"
     ;;
   status) status ;;
-  *) echo "usage: gpu_mode.sh {homo|lomo|emo|idle|status}" >&2; exit 2 ;;
+  keep) keep ;;
+  *) echo "usage: gpu_mode.sh {homo|lomo|emo|idle|status|keep}" >&2; exit 2 ;;
 esac

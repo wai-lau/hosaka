@@ -97,3 +97,61 @@ def test_lomo_status_is_displayed():
     from hosaka.gpu_mode import parse_mode
 
     assert parse_mode("lomo\n") == "lomo"
+
+
+# --- keep: the loop that keeps Charlie loaded in homo -----------------------------------
+
+
+def test_keep_runs_in_a_loop_and_is_no_route():
+    import time
+
+    runner = FakeRunner(mode="homo")
+    runner_calls = runner.calls
+
+    def run(action):
+        if action == "keep":
+            runner_calls.append("keep")
+            return ""
+        return runner(action)
+
+    app = create_gpu_mode_app(runner=run, token=TOKEN, keep_every=0.02)
+    with TestClient(app) as c:  # the context runs the lifespan, as uvicorn does
+        deadline = time.monotonic() + 3
+        while runner_calls.count("keep") < 3 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert runner_calls.count("keep") >= 3
+        assert c.post("/keep", headers=AUTH).status_code == 404
+    n = runner_calls.count("keep")
+    time.sleep(0.1)
+    assert runner_calls.count("keep") <= n + 1  # the loop stops with the app
+
+
+def test_a_failing_keep_round_does_not_end_the_loop(capsys):
+    import subprocess
+    import time
+
+    rounds = []
+
+    def run(action):
+        rounds.append(action)
+        if len(rounds) == 1:
+            raise subprocess.CalledProcessError(1, "keep", stderr="no token")
+        return "keep: Charlie is back" if len(rounds) == 2 else ""
+
+    with TestClient(create_gpu_mode_app(runner=run, token=TOKEN, keep_every=0.02)):
+        deadline = time.monotonic() + 3
+        while len(rounds) < 3 and time.monotonic() < deadline:
+            time.sleep(0.01)
+    assert len(rounds) >= 3
+    out = capsys.readouterr().out
+    assert "keep failed: no token" in out
+    assert "keep: Charlie is back" in out
+
+
+def test_no_keep_loop_without_keep_every():
+    import time
+
+    runner = FakeRunner(mode="homo")
+    with TestClient(create_gpu_mode_app(runner=runner, token=TOKEN)):
+        time.sleep(0.05)
+    assert "keep" not in runner.calls

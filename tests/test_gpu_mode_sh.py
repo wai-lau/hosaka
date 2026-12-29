@@ -10,9 +10,12 @@
 # place (POST /charlie/on|off), so nicole never stops. The script needs the gpu-mode
 # token for that; with none (every test above "in place" below) it restarts the server,
 # as it did before the in-place switch existed.
+import fcntl
 import os
 import subprocess
+import sys
 import textwrap
+import time
 from pathlib import Path
 
 from tests.test_qwen_lock import fake_curl
@@ -387,6 +390,7 @@ def fake_server(bindir: Path, tmp_path: Path, charlie: str, post_ok: bool = True
 
     GET /charlie answers from server.charlie; POST /charlie/on|off sets it and logs
     "POST /charlie/<x>" to calls.log (or fails like `curl -f` on a 500 when not post_ok).
+    A Qwen server's /api/ps answers from ps.json when the test writes one.
     Headers read from stdin (`-H @-`) go to headers.log, the argv to argv.log.
     """
     (tmp_path / "server.charlie").write_text(charlie + "\n")
@@ -408,6 +412,7 @@ def fake_server(bindir: Path, tmp_path: Path, charlie: str, post_ok: bool = True
         sf="{tmp_path}/server.charlie"
         case "$method $url" in
           "GET http://hosaka.test/charlie") printf '{{"charlie":"%s"}}\\n' "$(cat "$sf")" ;;
+          *"/api/ps") [ -f "{tmp_path}/ps.json" ] || exit 7; cat "{tmp_path}/ps.json" ;;
           "POST http://hosaka.test/charlie/"*)
             {"" if post_ok else "exit 22"}
             to=${{url##*/}}; echo "$to" > "$sf"; echo "POST /charlie/$to" >> "{tmp_path}/calls.log"
@@ -514,3 +519,197 @@ def test_a_down_server_is_started_not_switched(tmp_path):
     log = _log(tmp_path)
     assert "hosaka-server charlie=on" in log
     assert "POST /charlie" not in log
+
+
+# --- keep: Charlie stays loaded in homo, and never pushes -------------------------------
+
+
+def _keep(tmp_path, free: int | None = 11000, flag="off", flag_age=1000, live="off", **kw):
+    """A homo box for `keep`: the 5070 Ti shows `free` MiB (None: unreadable), the server
+    answers /charlie with `live`, the charlie flag was written `flag_age` s ago."""
+    bindir = _fake_bin(tmp_path, ollama=kw.pop("ollama", "inactive"), hosaka="active")
+    flagf = tmp_path / "xdg" / "hosaka" / "charlie"
+    flagf.parent.mkdir(parents=True, exist_ok=True)
+    flagf.write_text(flag + "\n")
+    t = time.time() - flag_age
+    os.utime(flagf, (t, t))
+    (tmp_path / "xdg" / "hosaka" / "gpu-mode").write_text(kw.pop("asked", "homo") + "\n")
+    fake_server(bindir, tmp_path, live, post_ok=kw.pop("post_ok", True))
+    smi = bindir / "nvidia-smi.exe"
+    smi.write_text("#!/bin/sh\n" + ("exit 3\n" if free is None else f"echo {free}\n"))
+    ss = bindir / "ss"  # established connections on the server port, from ss.out
+    ss.write_text(f'#!/bin/sh\ncat "{tmp_path}/ss.out" 2>/dev/null; exit 0\n')
+    for f in (smi, ss):
+        f.chmod(0o755)
+    env = {**TOKEN, "HOSAKA_PYTHON": sys.executable, "HOSAKA_NVIDIA_SMI": str(smi), **kw}
+    return bindir, env
+
+
+def _qwen_model_loaded(tmp_path) -> subprocess.Popen:
+    """A live Qwen server lock whose /api/ps lists a model (fake_server answers it)."""
+    (tmp_path / "ps.json").write_text('{"models":[{"name":"qwen4:35b"}]}\n')
+    srv = subprocess.Popen(
+        ["sleep", "30"], env={"PATH": "/usr/bin:/bin", "OLLAMA_HOST": "127.0.0.1:1"}
+    )
+    d = tmp_path / "xdg" / "qwen" / "locks"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / str(srv.pid)).write_text("ollama-server\n")
+    return srv
+
+
+def test_keep_brings_charlie_back_once_the_card_is_free(tmp_path):
+    bindir, env = _keep(tmp_path, free=11000)
+    r = _run(tmp_path, bindir, "keep", **env)
+    assert r.returncode == 0, r.stderr
+    assert "POST /charlie/on" in _log(tmp_path)
+    assert "restart" not in _log(tmp_path)
+    assert _charlie(tmp_path) == "on"
+    assert "Charlie is back (5070 Ti free: 11000 MiB)" in r.stdout
+
+
+def test_keep_waits_for_room_and_never_pushes(tmp_path):
+    bindir, env = _keep(tmp_path, free=3000)  # a game holds most of the card
+    r = _run(tmp_path, bindir, "keep", **env)
+    assert r.returncode == 0, r.stderr
+    assert _log(tmp_path) == ""
+    assert _charlie(tmp_path) == "off"
+    assert r.stdout == ""  # quiet while it waits: the service logs every round's output
+
+
+def test_keep_waits_while_a_qwen_model_is_loaded(tmp_path):
+    bindir, env = _keep(tmp_path, free=11000)
+    srv = _qwen_model_loaded(tmp_path)
+    try:
+        r = _run(tmp_path, bindir, "keep", **env)
+        assert r.returncode == 0, r.stderr
+        assert _log(tmp_path) == ""
+    finally:
+        srv.kill()
+        srv.wait()
+
+
+def test_keep_waits_out_the_hold_after_a_drop(tmp_path):
+    # Qwen's take turned the flag off a moment ago: its model may still be loading.
+    bindir, env = _keep(tmp_path, flag_age=5)
+    assert _run(tmp_path, bindir, "keep", **env).returncode == 0
+    assert _log(tmp_path) == ""
+    r = _run(tmp_path, bindir, "keep", **env, HOSAKA_KEEP_HOLD_S="2")
+    assert "POST /charlie/on" in _log(tmp_path), r.stdout
+
+
+def test_keep_does_nothing_outside_homo(tmp_path):
+    for asked in ("lomo", "emo", "idle"):
+        (tmp_path / asked).mkdir()
+        bindir, env = _keep(tmp_path / asked, asked=asked)
+        r = _run(tmp_path / asked, bindir, "keep", **env)
+        assert r.returncode == 0, r.stderr
+        assert _log(tmp_path / asked) == ""
+
+
+def test_keep_never_touches_a_running_ollama(tmp_path):
+    bindir, env = _keep(tmp_path, ollama="active")
+    assert _run(tmp_path, bindir, "keep", **env).returncode == 0
+    assert _log(tmp_path) == ""
+
+
+def test_keep_leaves_a_loaded_charlie_with_room_alone(tmp_path):
+    bindir, env = _keep(tmp_path, free=9000, flag="on", live="on")
+    r = _run(tmp_path, bindir, "keep", **env)
+    assert r.returncode == 0, r.stderr
+    assert _log(tmp_path) == "" and r.stdout == ""
+
+
+def test_keep_steps_aside_when_a_game_needs_the_room(tmp_path):
+    bindir, env = _keep(tmp_path, free=500, flag="on", live="on")
+    r = _run(tmp_path, bindir, "keep", **env)
+    assert r.returncode == 0, r.stderr
+    assert "POST /charlie/off" in _log(tmp_path)
+    assert "restart" not in _log(tmp_path)
+    assert _charlie(tmp_path) == "off"  # held off, and a restart comes up without it
+    assert (tmp_path / "xdg" / "hosaka" / "gpu-mode").read_text().strip() == "homo"
+    assert "stepped aside (5070 Ti free: 500 MiB, too little beside it)" in r.stdout
+
+
+def test_keep_steps_aside_for_a_qwen_model_loaded_beside_it(tmp_path):
+    bindir, env = _keep(tmp_path, free=9000, flag="on", live="on")
+    srv = _qwen_model_loaded(tmp_path)
+    try:
+        r = _run(tmp_path, bindir, "keep", **env)
+        assert "POST /charlie/off" in _log(tmp_path), r.stdout
+        assert "a Qwen model is loaded" in r.stdout
+    finally:
+        srv.kill()
+        srv.wait()
+
+
+def test_keep_leaves_a_loading_charlie_alone(tmp_path):
+    bindir, env = _keep(tmp_path, free=500, flag="on", live="loading")
+    assert _run(tmp_path, bindir, "keep", **env).returncode == 0
+    assert _log(tmp_path) == ""
+
+
+def test_keep_with_no_reading_behaves_as_before(tmp_path):
+    # No Windows nvidia-smi: load as homo always did, and never step aside on a guess.
+    bindir, env = _keep(tmp_path, free=None)
+    assert _run(tmp_path, bindir, "keep", **env).returncode == 0
+    assert "POST /charlie/on" in _log(tmp_path)
+    (tmp_path / "on").mkdir()
+    bindir, env = _keep(tmp_path / "on", free=None, flag="on", live="on")
+    assert _run(tmp_path / "on", bindir, "keep", **env).returncode == 0
+    assert _log(tmp_path / "on") == ""
+
+
+def test_a_failed_keep_load_is_held_off(tmp_path):
+    bindir, env = _keep(tmp_path, post_ok=False)
+    r = _run(tmp_path, bindir, "keep", **env)
+    assert r.returncode == 0, r.stderr
+    assert "did not load" in r.stdout
+    assert _charlie(tmp_path) == "off"  # the next try waits out the hold
+    assert _run(tmp_path, bindir, "keep", **env).stdout == ""
+
+
+def test_keep_restarts_a_qwen_time_start_only_with_no_client(tmp_path):
+    # The server came up nicole-only while Qwen held the card (no GLaDOS): only a restart
+    # brings GLaDOS back, and a restart would cut a connected client.
+    bindir, env = _keep(tmp_path)
+    proc = _server_env(tmp_path, "0", HOSAKA_GLADOS="0")
+    try:
+        (tmp_path / "ss.out").write_text("ESTAB 0 0 127.0.0.1:8123 127.0.0.1:5000\n")
+        assert _run(tmp_path, bindir, "keep", **env).returncode == 0
+        assert _log(tmp_path) == ""
+        (tmp_path / "ss.out").write_text("")
+        r = _run(tmp_path, bindir, "keep", **env)
+        assert "restart hosaka-server charlie=on" in _log(tmp_path), r.stdout
+        assert "POST /charlie" not in _log(tmp_path)
+    finally:
+        proc.kill()
+
+
+def test_keep_skips_its_round_while_a_switch_runs(tmp_path):
+    bindir, env = _keep(tmp_path)
+    with open(tmp_path / "xdg" / "hosaka" / "switch.lock", "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)  # a mode switch is running
+        r = _run(tmp_path, bindir, "keep", **env)
+        assert r.returncode == 0, r.stderr
+        assert _log(tmp_path) == ""
+    assert _run(tmp_path, bindir, "keep", **env).returncode == 0
+    assert "POST /charlie/on" in _log(tmp_path)
+
+
+def test_a_mode_verb_waits_for_a_switch_already_running(tmp_path):
+    bindir, env = _keep(tmp_path, asked="lomo")
+    with open(tmp_path / "xdg" / "hosaka" / "switch.lock", "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)  # keep is loading Charlie
+        envp = {
+            "PATH": f"{bindir}:/usr/bin:/bin",
+            "HOME": str(tmp_path / "home"),
+            "XDG_STATE_HOME": str(tmp_path / "xdg"),
+            "HOSAKA_URL": "http://hosaka.test",
+            **env,
+        }
+        verb = subprocess.Popen([str(SCRIPT), "homo"], env=envp, stdout=subprocess.DEVNULL)
+        time.sleep(0.5)
+        assert verb.poll() is None  # waiting its turn
+        assert _log(tmp_path) == ""
+    assert verb.wait(timeout=10) == 0
+    assert "POST /charlie/on" in _log(tmp_path)

@@ -5,6 +5,7 @@ The design they led to is in `ARCHITECTURE.md`.
 
 | When | Decision | Why |
 |---|---|---|
+| 2026-12-29 | In homo Charlie stays loaded like nicole: it steps aside for Qwen or a game and comes back by itself once the 5070 Ti has room, never pushing either off. | The owner asked for Charlie and nicole both loaded all the time; the slim build leaves room for it. |
 | 2026-12-29 | Charlie's Chatterbox runs slim: T3 and the flow in fp16, the reference-clip parts on the CPU; the fp32 build stays one setting away for some days. | The owner chose it by ear over a light Piper copy; it keeps the sound and knobs and takes Charlie from 5.4 to about 3.1 GB of the 5070 Ti. |
 | 2026-12-27 | Qwen taking the 5070 Ti drops Charlie in the running server, not by a restart. | nicole keeps speaking; Qwen gets all but 0.4 GB. |
 | 2026-12-26 | homo and lomo load and drop Charlie inside the running server; nicole never restarts. | Measured: a drop frees Charlie's memory in about 1 s (all but the server's 0.4 GB CUDA context), so the old reason for a restart no longer holds. |

@@ -129,8 +129,9 @@ _library = VoiceLibrary(VOICE_DIR)
 _kokoro = KokoroEngine(device=cuda_device(ENGINE_GPU.get("kokoro")))
 # nicole + GLaDOS load in every GPU mode; Charlie (Chatterbox + RVC, the whole
 # 5070 Ti) only in homo. The state file picks it at start (hosaka/charlie_state.py,
-# so a restart keeps the mode); gpu_mode.sh then loads and drops it in place
-# (hosaka/server/charlie_switch.py). The lifespan warms what starts here.
+# so a restart keeps the mode; start_server.sh leaves it out while Qwen holds the card
+# or the card has too little room); gpu_mode.sh then loads and drops it in place
+# (hosaka/server/charlie_switch.py), `keep` included. The lifespan warms what starts here.
 _chatterbox, _rvc = _build_charlie() if charlie_state.wanted() else (None, None)
 _registry = EngineRegistry(
     kokoro=_kokoro,

@@ -33,6 +33,12 @@ it / startup", "GPU-mode arbiter service" and "Remote / web access".
   the server only when it cannot ask (no token, server down, a Qwen-forced start).
   lomo is nicole-only with ollama untouched; the last mode asked for is kept in
   `$XDG_STATE_HOME/hosaka/gpu-mode` so status can report it.
+- **Charlie stays loaded in homo.** The gpu-mode service runs `gpu_mode.sh keep` every
+  30 s: Charlie comes back once Qwen's model is gone and the 5070 Ti has room, and steps
+  aside for a Qwen model or a game (`hosaka/gpu_room.py`). Keep it unable to push: it
+  loads only with room to spare, waits out the hold after a drop, restarts the server
+  only with no client connected, and does nothing outside homo. Mode verbs and `keep`
+  share `switch.lock`.
 - The 5070 Ti holds one of Charlie or a Qwen model (`scripts/qwen_lock.sh`). homo first
   unloads Qwen's model (its server stays up, idle) and is refused if it will not unload.
   While a Qwen model is loaded the server starts nicole-only (no Charlie, no GLaDOS: the

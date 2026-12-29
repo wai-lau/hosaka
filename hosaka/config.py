@@ -178,6 +178,16 @@ GPU_5070TI = "GPU-3772ace9-158c-1130-cc88-f09cacf35b27"  # sm_120, 16 GB
 GPU_1660 = "GPU-58cfdb6c-f7da-5d61-c081-73c6f81984cd"  # sm_75, 6 GB
 ENGINE_GPU = {"chatterbox": GPU_5070TI, "kokoro": GPU_1660, "rvc": GPU_5070TI}
 
+# Charlie stays loaded in homo but never pushes another program (a game) off the 5070 Ti
+# (hosaka/gpu_room.py): it loads only with CHARLIE_ROOM_MIB free there and steps aside when
+# less than CHARLIE_YIELD_MIB is left beside it. Measured 2026-12-29 on the slim build:
+# Charlie holds about 2.5 GB idle and 2.8 GB at its peak while speaking, so loading at
+# 4096 MiB free still leaves the other program about 1.3 GB to grow. Stepping aside at
+# 768 frees about 2.5 GB, which leaves about 3.3 GB free: under 4096, so Charlie does not
+# bounce straight back.
+CHARLIE_ROOM_MIB = 4096
+CHARLIE_YIELD_MIB = 768
+
 # Kokoro voice ids encode (accent, gender) by prefix: a/b = American/British,
 # f/m = female/male. A character's source must be the right gender + accent, but
 # WHICH voice -- its energy/timbre -- is the character's match (see

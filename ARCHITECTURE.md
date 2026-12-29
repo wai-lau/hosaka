@@ -404,7 +404,7 @@ the 5070 Ti: Charlie (Chatterbox + the RVC sidecar) or ollama. The modes
 
 | Mode | Meaning |
 |------|---------|
-| `homo` | Charlie loaded, ollama down |
+| `homo` | Charlie kept loaded (it steps aside for Qwen or a game and comes back by itself), ollama down |
 | `lomo` | Charlie not loaded, ollama left as it was (box busy with other work; nicole + GLaDOS serve). The droplet's strip button for "home computer on but busy" |
 | `emo`  | ollama up, Charlie not loaded (nicole + GLaDOS still serve) |
 | `idle` | ollama down, Charlie not loaded (nicole + GLaDOS still serve) |
@@ -455,6 +455,41 @@ to 3.0 to 3.2 GB after each drop and the server's RAM stayed at 7.1 to 7.4 GB. T
 `hosaka-health` user unit (`scripts/hosaka-health`,
 checks `/v1/voices` every minute) sends a server down two checks in a row to
 the fixer (`notify -F`), which restarts it.
+
+### Charlie stays loaded in homo
+
+Charlie is meant to be up all the time in homo, the way nicole is (asked for 2026-12-29).
+Every 30 s the gpu-mode service runs `gpu_mode.sh keep`. Charlie comes back by itself once
+the 5070 Ti is free again: Qwen's model unloaded (after its 60 minutes idle, or when Qwen
+work ends) or a game closed. It steps aside when a game or other program leaves less than
+768 MiB beside it, or when a Qwen model got loaded beside it. It never pushes: it loads only
+with 4096 MiB free on the card (`hosaka/gpu_room.py`, read with the Windows nvidia-smi),
+and not within 300 s of a drop, so it cannot race the Qwen load that dropped it. Measured
+2026-12-29 on the slim build: Charlie holds about 2.5 GB idle and 2.8 GB at its peak while
+speaking. Loading at 4096 free leaves the other program about 1.3 GB to grow; stepping
+aside at 768 leaves about 3.3 GB free, under 4096, so Charlie does not bounce straight
+back. `start_server.sh` applies the same room rule at start. `keep` restarts the server
+only to undo a start made while Qwen held the card (no GLaDOS then), and only with no
+client connected on port 8123. A mode verb and `keep` never run at once
+(`$XDG_STATE_HOME/hosaka/switch.lock`): a verb waits, `keep` skips its round. The other
+modes are explicit asks to keep Charlie off, so `keep` does nothing outside homo.
+
+```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false},
+  "themeCSS": ".edgeLabel rect {opacity: 1}"}}%%
+flowchart TD
+  R[every 30 s] --> H{homo asked?}
+  H -- no --> N[nothing]
+  H -- yes --> L{Charlie loaded?}
+  L -- yes --> C{Qwen model, or under 768 MiB free?}
+  C -- yes --> D[step aside]
+  C -- no --> N
+  L -- no --> Q{Qwen model, ollama, or a drop under 300 s ago?}
+  Q -- yes --> N
+  Q -- no --> F{4096 MiB free?}
+  F -- no --> N
+  F -- yes --> B[load Charlie]
+```
 
 emo, idle and lomo all serve nicole without Charlie, so the state alone cannot
 tell them apart. `gpu_mode.sh` keeps the last verb asked for in

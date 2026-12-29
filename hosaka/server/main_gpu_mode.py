@@ -5,12 +5,19 @@ hosaka engines -- keep it that way.
 
 Auth: every route requires `Authorization: Bearer $GPU_MODE_TOKEN`. The primary
 boundary is loopback + the SSH tunnel; the token is defense-in-depth on the
-tunnel hop."""
+tunnel hop.
+
+It also keeps Charlie loaded in homo: every KEEP_EVERY_S seconds a background thread
+runs `gpu_mode.sh keep`, which brings Charlie back once the 5070 Ti is free again (Qwen's
+model unloaded, a game closed) and makes it step aside when a game needs the room. `keep`
+is no route: only this loop runs it."""
 
 import hmac
 import os
 import subprocess
+import threading
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -18,6 +25,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from hosaka.gpu_mode import VALID_ACTIONS, parse_mode
 
 _SCRIPT = Path(__file__).resolve().parent.parent.parent / "scripts" / "gpu_mode.sh"
+KEEP_EVERY_S = 30  # nvidia-smi.exe and two local requests a round: cheap
 
 
 def _shell_runner(action: str) -> str:
@@ -26,19 +34,49 @@ def _shell_runner(action: str) -> str:
     For `status` we run the script once and return directly. For verb actions
     (homo/lomo/emo/idle) we run the verb then re-read `status` so the response
     reflects settled reality, not the verb we asked for."""
-    if action == "status":
-        out = subprocess.run([str(_SCRIPT), "status"], check=True, capture_output=True, text=True)
+    if action in ("status", "keep"):
+        # keep can wait out a Charlie load (31 to 80 s) or drop (a stream finishing first)
+        out = subprocess.run(
+            [str(_SCRIPT), action], check=True, capture_output=True, text=True, timeout=900
+        )
         return out.stdout
     subprocess.run([str(_SCRIPT), action], check=True, capture_output=True, text=True)
     out = subprocess.run([str(_SCRIPT), "status"], check=True, capture_output=True, text=True)
     return out.stdout
 
 
+def _keep_loop(runner: Callable[[str], str], every: float, stop: threading.Event) -> None:
+    """Run `keep` every `every` seconds until stopped. What it did, and any error, goes to
+    the journal; an error never ends the loop."""
+    while not stop.wait(every):
+        try:
+            said = runner("keep").strip()
+        except subprocess.CalledProcessError as e:
+            said = f"keep failed: {(e.stderr or '').strip() or e}"
+        except Exception as e:
+            said = f"keep failed: {e}"
+        if said:
+            print(said[:500], flush=True)
+
+
 def create_gpu_mode_app(
-    runner: Callable[[str], str] = _shell_runner, token: str | None = None
+    runner: Callable[[str], str] = _shell_runner,
+    token: str | None = None,
+    keep_every: float | None = None,
 ) -> FastAPI:
+    """keep_every: seconds between `keep` rounds; None runs none (tests)."""
     token = token if token is not None else os.environ.get("GPU_MODE_TOKEN", "")
-    app = FastAPI()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        stop = threading.Event()
+        if keep_every is not None:
+            args = (runner, keep_every, stop)
+            threading.Thread(target=_keep_loop, args=args, name="keep", daemon=True).start()
+        yield
+        stop.set()
+
+    app = FastAPI(lifespan=lifespan)
 
     def require_token(authorization: str | None = Header(default=None)):
         expected = f"Bearer {token}"
@@ -69,4 +107,4 @@ def create_gpu_mode_app(
     return app
 
 
-app = create_gpu_mode_app()
+app = create_gpu_mode_app(keep_every=KEEP_EVERY_S)
