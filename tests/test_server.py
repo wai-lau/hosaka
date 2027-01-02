@@ -155,6 +155,33 @@ def test_voices_list_piper_when_available(tmp_path):
     assert voices["glados"]["description"] == PIPER_VOICES["glados"]["description"]
 
 
+def test_voices_carry_a_name_to_show(tmp_path):
+    # A voice list shows people a name ("Charlie (fast)") where one is set, else the id:
+    # piper and rvc voices take it from the config, library voices from their entry.
+    from hosaka.config import PIPER_VOICES, RVC_VOICES
+
+    class Piper(FakeEngine):
+        voice_ids = ["glados", "charlie_fast"]
+
+    reg = EngineRegistry(
+        kokoro=FakeEngine(), chatterbox=FakeEngine(), piper=Piper(), rvc=RvcFakeEngine()
+    )
+    lib = VoiceLibrary(tmp_path / "voices")
+    clip = tmp_path / "clip.wav"
+    clip.write_bytes(b"RIFF")
+    lib.add("robot_cb", clip, source="recording", params={"name": "Robot (full sound)"})
+    lib.add("plain_cb", clip, source="recording")
+    client = TestClient(create_app(reg, lib, do_warmup=False))
+    voices = {v["id"]: v for v in client.get("/v1/voices").json()}
+    assert voices["robot_cb"]["name"] == "Robot (full sound)"
+    assert voices["plain_cb"]["name"] is None
+    assert voices["nicole"]["name"] is None
+    assert voices["charlie"]["name"] == RVC_VOICES["charlie"]["name"] == "Charlie (full sound)"
+    assert voices["charlie_fast"]["name"] == PIPER_VOICES["charlie_fast"]["name"]
+    assert voices["charlie_fast"]["name"] == "Charlie (fast)"
+    assert voices["glados"]["name"] is None  # glados has none set
+
+
 def test_voices_omit_piper_when_unavailable(tmp_path):
     client, _ = _client(tmp_path)  # registry has no piper engine
     backends = {v["backend"] for v in client.get("/v1/voices").json()}

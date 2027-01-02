@@ -330,7 +330,8 @@ Other endpoints: `GET /health` (ready when the models are warmed),
 - **Piper models** (`~/.local/share/hosaka/piper/<voice>/`): pretrained `.onnx`
   + `.onnx.json` character voices, untracked (weights are large; the Portal
   training audio is Valve copyright). Fetched by `scripts/fetch_glados_model.sh`;
-  registered in `config.PIPER_VOICES`.
+  registered in `config.PIPER_VOICES`. `charlie_fast` is a Piper voice trained here on
+  lines the full Charlie read (2026-12-29); its model is copied in by hand.
 - **Pronunciation lexicon** (`hosaka/lexicon.py`): a flat `{word: respelling}`
   JSON at `~/.local/share/hosaka/lexicon.json` (untracked, alongside the voice
   library). Applied to `input` before chunking on every path (HTTP, WS, REPL,

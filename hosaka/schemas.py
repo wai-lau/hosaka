@@ -22,6 +22,8 @@ class VoiceInfo(BaseModel):
     backend: str
     source: str
     description: str = ""
+    # A name for people to read in a voice list ("Charlie (fast)"); None means show the id.
+    name: str | None = None
     cb: bool = False  # generation runs through Chatterbox -> the cb knobs apply
     # The voice's tuned cb-knob defaults (exaggeration/cfg_weight/temperature),
     # for an RVC voice whose source is a Chatterbox clone, or a Chatterbox library

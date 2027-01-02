@@ -63,11 +63,12 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
 
 ## Voices and placement
 
-- **Offered voices are curated to four:** `nicole` and `emma` (Kokoro; display aliases
+- **Offered voices are curated:** `nicole` and `emma` (Kokoro; display aliases
   for `af_nicole` and `bf_emma` via `KOKORO_ALIASES`; the id's first letter picks the
-  pronunciation, one model), `glados` (Piper), `charlie` (RVC hybrid).
-  Library clips used only as an RVC source (such as `charlie_cb`) stay hidden from the
-  listing. The listing's fields (`cb`, `cb_params`, `speed`): `docs/API.md`.
+  pronunciation, one model), `glados` and `charlie_fast` (Piper), `charlie` (RVC hybrid),
+  `clank_cb` (a Chatterbox library clone). Library clips used only as an RVC source (such
+  as `charlie_cb`) stay hidden from the listing. The listing's fields (`name`, `cb`,
+  `cb_params`, `speed`): `docs/API.md`.
 - **Two GPUs: place engines by UUID, never by index** (`ENGINE_GPU` in `config.py`):
   torch (fastest-first) and nvidia-smi (PCI order) number the cards oppositely. All of
   Charlie (Chatterbox + the RVC sidecar) sits on the 5070 Ti and Kokoro (nicole) on the

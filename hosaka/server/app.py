@@ -444,6 +444,7 @@ def create_app(
                     backend="chatterbox",
                     source=e.source,
                     description=e.params.get("description", ""),
+                    name=e.params.get("name"),
                     cb=True,
                     cb_params=_library_knobs(library, "chatterbox", e.id) or None,
                 ).model_dump()
@@ -457,6 +458,7 @@ def create_app(
                     backend="piper",
                     source="piper",
                     description=PIPER_VOICES.get(vid, {}).get("description", ""),
+                    name=PIPER_VOICES.get(vid, {}).get("name"),
                 ).model_dump()
                 for vid in registry.piper.voice_ids
             ]
@@ -467,6 +469,7 @@ def create_app(
                     backend="rvc",
                     source="rvc",
                     description=RVC_VOICES.get(vid, {}).get("description", ""),
+                    name=RVC_VOICES.get(vid, {}).get("name"),
                     cb=RVC_VOICES.get(vid, {}).get("source_backend") == "chatterbox",
                     cb_params=(
                         RVC_VOICES.get(vid, {}).get("source_params")
