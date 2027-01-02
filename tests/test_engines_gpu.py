@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -232,3 +234,22 @@ def test_s3gen_graph_matches_the_plain_estimator(tmp_path):
         assert (got - want).abs().mean() < 0.01 * want.abs().mean()
     assert list(g.graphs) == [384]
     assert list(eng.stream("The flow runs as a graph now.", "", {}))
+
+
+@pytest.mark.gpu
+def test_warmup_leaves_nothing_for_the_first_request(tmp_path):
+    # The first request after a load once paid ~2 s: its voice's conditionals and the
+    # S3Gen graph for its length. Warm-up now makes both, for every library voice and
+    # every bucket up to WARM_FRAMES.
+    from hosaka.library import VoiceLibrary
+    from hosaka.server.engines import s3gen_graph
+    from hosaka.server.engines.chatterbox_engine import ChatterboxEngine
+
+    seed = Path(__file__).resolve().parents[1] / "hosaka" / "sample_voices" / "sample_us.wav"
+    lib = VoiceLibrary(tmp_path / "voices")
+    lib.add("seed1", seed, source="recording")
+    eng = ChatterboxEngine(lib, slim=True)
+    eng.warmup()
+    assert [k[0] for k in eng._conds if k[0]] == ["seed1"]
+    want = range(s3gen_graph.BUCKET, s3gen_graph.WARM_FRAMES + 1, s3gen_graph.BUCKET)
+    assert set(want) <= set(eng._s3gen_graph.graphs)

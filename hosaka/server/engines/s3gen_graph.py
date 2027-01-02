@@ -17,6 +17,11 @@ import sys
 import torch
 
 BUCKET = 128  # frames; fragments differ by up to ~1500 frames, so about a dozen graphs
+# Lengths captured at warm-up: the estimator sees the voice's reference (up to ~500 frames,
+# 10 s at 50 frames a second) plus the fragment (280 characters, the cap, is ~900 frames).
+# A capture on first use cost the first request after a restart ~2 s (first sound 2.8 s
+# against 0.8 s warm, measured 2027-01-02); longer inputs are still captured when they come.
+WARM_FRAMES = 1536
 
 
 def plain_attention_masks() -> None:
@@ -85,6 +90,37 @@ class GraphEstimator:
         with torch.cuda.graph(graph, pool=self.pool):
             out = self.forward(*bufs)
         return graph, bufs, out
+
+    def warm(self, like, max_frames: int = WARM_FRAMES) -> None:
+        """Capture every bucket up to max_frames now, from dummy inputs shaped like the
+        estimator's (like: its weight, for dtype and device)."""
+        if self.broken:
+            return
+
+        def z(*shape):
+            return torch.zeros(shape, dtype=like.dtype, device=like.device)
+
+        with torch.inference_mode():
+            for length in range(self.bucket, max_frames + 1, self.bucket):
+                if length in self.graphs:
+                    continue
+                inputs = (
+                    z(2, 80, length),
+                    z(2, 1, length),
+                    z(2, 80, length),
+                    z(2),
+                    z(2, 80),
+                    z(2, 80, length),
+                )
+                try:
+                    self.graphs[length] = self._capture(inputs, length)
+                except RuntimeError as exc:
+                    self.broken = True
+                    print(
+                        f"hosaka: S3Gen graph capture failed, running it plain: {exc}",
+                        file=sys.stderr,
+                    )
+                    return
 
     def __call__(self, x, mask, mu, t, spks=None, cond=None):
         inputs = (x, mask, mu, t, spks, cond)

@@ -197,8 +197,18 @@ class ChatterboxEngine:
             torch.cuda.empty_cache()
 
     def warmup(self) -> None:
+        """Everything a first request would otherwise pay for: the graphs and each library
+        voice's conditionals (about 1 s of CPU work a voice)."""
         for _ in self.stream("warm up.", "", {}):
             pass
+        for entry in self.library.list():
+            try:
+                self._conds_for(entry.id)
+            except Exception as exc:  # a bad clip fails its own requests, not the load
+                print(f"hosaka: could not prepare voice {entry.id}: {exc}", file=sys.stderr)
+        if self._s3gen_graph is not None:
+            est = self.model.s3gen.flow.decoder.estimator
+            self._s3gen_graph.warm(next(est.parameters()))
 
     def stream(self, text, voice, params):
         if self.model is None:
