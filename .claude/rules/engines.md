@@ -32,10 +32,12 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
   a Chatterbox clone of a real clip (Charlie); a Kokoro source must match the character
   (`resolve_source` checks the `af_`/`am_`/`bf_`/`bm_` prefix, American or British
   only). A voice's Chatterbox knobs in `source_params` are defaults a request may
-  override; `speed` is the RVC output stretch (ffmpeg `atempo`, so ffmpeg is a sidecar
-  runtime dep), not a Chatterbox knob. This is the quality path (about 1.4 s to first
-  audio since 2027-01-02), not realtime. Design: `ARCHITECTURE.md` "Character voices 2: RVC"; tuned
-  values and their reasons: the comments in `hosaka/config.py`.
+  override; `speed` is the RVC output stretch (ffmpeg `atempo`, `hosaka/tempo.py`, so
+  ffmpeg is a sidecar runtime dep), not a Chatterbox knob. Charlie's source never gets a
+  speed: the Chatterbox engine stretches a fragment only for a speed sent to it. This is
+  the quality path (about 1.4 s to first audio since 2027-01-02), not realtime. Design:
+  `ARCHITECTURE.md` "Character voices 2: RVC"; tuned values and their reasons: the
+  comments in `hosaka/config.py`.
 - **RVC hallucinates phonemes in the source's silent gaps.** Keep `protect` 0.5 and
   `index_rate` 0.3 (global) and the per-voice silence `gate`, which mutes the output
   wherever the source is silent.

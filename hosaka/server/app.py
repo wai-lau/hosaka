@@ -130,13 +130,14 @@ CB_KNOBS = ("exaggeration", "cfg_weight", "temperature")
 
 
 def _library_knobs(library, backend: str, voice: str) -> dict:
-    """A Chatterbox library voice's own knob defaults (the cb knobs saved in its library
-    entry, such as Clank's), for knobs a request leaves unsent. Empty for other voices."""
+    """A Chatterbox library voice's own defaults (the cb knobs and speed saved in its
+    library entry, such as Clank's), for knobs a request leaves unsent. Empty for other
+    voices."""
     if backend != "chatterbox":
         return {}
     entry = library.get(voice)
     saved = entry.params if entry else {}
-    return {k: float(saved[k]) for k in CB_KNOBS if k in saved}
+    return {k: float(saved[k]) for k in (*CB_KNOBS, "speed") if k in saved}
 
 
 def _speaks_through_chatterbox(backend: str, voice: str) -> bool:
@@ -457,10 +458,12 @@ def create_app(
                     description=e.params.get("description", ""),
                     name=e.params.get("name"),
                     cb=True,
-                    cb_params=_library_knobs(library, "chatterbox", e.id) or None,
+                    cb_params={k: v for k, v in saved.items() if k in CB_KNOBS} or None,
+                    speed=saved.get("speed"),
                 ).model_dump()
                 for e in library.list()
                 if e.id not in rvc_sources
+                for saved in [_library_knobs(library, "chatterbox", e.id)]
             ]
         if registry.piper is not None:
             out += [

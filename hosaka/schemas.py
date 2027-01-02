@@ -31,7 +31,8 @@ class VoiceInfo(BaseModel):
     # these on :voice so the knobs round-trip the character's defaults until the
     # user tunes them. None for voices with no fixed source params.
     cb_params: dict | None = None
-    # The voice's default output speed (RVC tempo stretch). A client preloads it
+    # The voice's default output speed (an RVC voice's, or one saved in a Chatterbox
+    # library entry, such as Clank's; both a tempo stretch). A client preloads it
     # on :voice so :speed round-trips the character's default until tuned. None
     # for voices with no fixed speed (request speed applies directly).
     speed: float | None = None

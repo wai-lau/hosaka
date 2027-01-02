@@ -203,7 +203,9 @@ ONE held GPU slot:
    mutes the output wherever the source was silent; finally a `speed` (when !=
    1.0) tempo-stretches the output (keeps pitch -- Chatterbox has no speed knob)
    via ffmpeg `atempo` (WSOLA; librosa's phase vocoder colored/smeared the voice,
-   swapped out by A/B). `speed` is request-overridable: the request value wins
+   swapped out by A/B; `hosaka/tempo.py`, which the Chatterbox engine also uses
+   for a Chatterbox voice's own speed, such as Clank's 1.2 saved in his library
+   entry). `speed` is request-overridable: the request value wins
    over the voice's configured default (the REPL preloads that default on
    `:voice`, so `:speed` tunes it live). Framed PCM goes back on the pipe.
 4. `RvcEngine` yields the converted PCM frames.

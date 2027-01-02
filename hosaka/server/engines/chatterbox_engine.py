@@ -20,6 +20,7 @@ from hosaka.config import (
 )
 from hosaka.library import VoiceLibrary
 from hosaka.short_text import first_saying, repeated
+from hosaka.tempo import time_stretch
 
 
 def _half(v):
@@ -235,6 +236,11 @@ class ChatterboxEngine:
             # alone when no pause shows where that saying ends.
             first = first_saying(arr, times, SAMPLE_RATE)
             arr = first if first is not None else self._generate(text, kw)
+        speed = float(params.get("speed", 1.0))
+        if abs(speed - 1.0) > 1e-3:
+            # Chatterbox has no speed knob: the fragment is stretched after, as the RVC
+            # sidecar does for Charlie (whose source never gets a speed, so no double).
+            arr = time_stretch(arr, speed)
         yield np.ascontiguousarray(arr)
 
     def _generate(self, text, kw) -> np.ndarray:

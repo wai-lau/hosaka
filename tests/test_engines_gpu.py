@@ -237,6 +237,23 @@ def test_s3gen_graph_matches_the_plain_estimator(tmp_path):
 
 
 @pytest.mark.gpu
+def test_a_speed_stretches_each_fragment(tmp_path):
+    # Chatterbox has no speed knob: a sent or saved speed (Clank's 1.2) stretches the
+    # fragment after it is made. No speed leaves it as made (Charlie's source).
+    from hosaka.config import SAMPLE_RATE
+    from hosaka.library import VoiceLibrary
+    from hosaka.server.engines.chatterbox_engine import ChatterboxEngine
+
+    eng = ChatterboxEngine(VoiceLibrary(tmp_path / "voices"), slim=True)
+    t = np.arange(SAMPLE_RATE) / SAMPLE_RATE
+    eng._generate = lambda text, kw: (0.3 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+    plain = np.concatenate(list(eng.stream("Hello there, my friend.", "", {})))
+    fast = np.concatenate(list(eng.stream("Hello there, my friend.", "", {"speed": 1.2})))
+    assert len(plain) == SAMPLE_RATE
+    assert abs(len(fast) - SAMPLE_RATE / 1.2) < 0.02 * SAMPLE_RATE
+
+
+@pytest.mark.gpu
 def test_warmup_leaves_nothing_for_the_first_request(tmp_path):
     # The first request after a load once paid ~2 s: its voice's conditionals and the
     # S3Gen graph for its length. Warm-up now makes both, for every library voice and

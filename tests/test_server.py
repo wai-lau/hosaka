@@ -624,28 +624,31 @@ def test_unsent_knobs_do_not_reach_the_engine(tmp_path):
 
 
 def test_a_library_voice_s_saved_knobs_are_its_defaults(tmp_path):
-    # A Chatterbox library voice can save its own knobs (Clank's were set by ear): a
-    # request that leaves a knob unsent gets the saved one, a sent knob still wins, and
-    # the listing offers them to clients as cb_params.
+    # A Chatterbox library voice can save its own knobs and speed (Clank's were set by
+    # ear): a request that leaves one unsent gets the saved one, a sent one still wins,
+    # and the listing offers the knobs as cb_params and the speed as speed.
     spy = ParamsSpy()
     lib = VoiceLibrary(tmp_path / "v")
     clip = tmp_path / "clip.wav"
     clip.write_bytes(b"RIFF")
     knobs = {"exaggeration": 0.85, "cfg_weight": 0.75, "temperature": 0.15}
-    lib.add("robot_cb", clip, source="recording", params={**knobs, "description": "x"})
+    saved = {**knobs, "speed": 1.2}
+    lib.add("robot_cb", clip, source="recording", params={**saved, "description": "x"})
     lib.add("plain_cb", clip, source="recording")
     client = TestClient(create_app(EngineRegistry(chatterbox=spy), lib, do_warmup=False))
     body = {"input": "Hello there, friend.", "backend": "chatterbox", "voice": "robot_cb"}
     assert client.post("/v1/audio/speech", json=body).status_code == 200
     with client.websocket_connect("/v1/audio/stream") as ws:
-        ws.send_json({**body, "params": {"temperature": 0.5}})
+        ws.send_json({**body, "params": {"temperature": 0.5, "speed": 1.0}})
         _drain_ws(ws)
         ws.send_json({**body, "voice": "plain_cb"})
         _drain_ws(ws)
-    assert spy.seen == [knobs, {**knobs, "temperature": 0.5}, {}]
+    assert spy.seen == [saved, {**knobs, "temperature": 0.5, "speed": 1.0}, {}]
     voices = {v["id"]: v for v in client.get("/v1/voices").json()}
     assert voices["robot_cb"]["cb_params"] == knobs
+    assert voices["robot_cb"]["speed"] == 1.2
     assert voices["plain_cb"]["cb_params"] is None
+    assert voices["plain_cb"]["speed"] is None
 
 
 def test_ws_multiple_utterances_one_connection(tmp_path):

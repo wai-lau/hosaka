@@ -29,7 +29,8 @@ such as `Clank (full sound)`; null means show the id.
 `cfg_weight` and `temperature` knobs apply. For an RVC voice whose source is a
 Chatterbox clone, or a library clip whose entry saves its own knobs, `cb_params` holds
 its default values for those knobs (a request that leaves a knob out gets that value),
-and `speed` is an RVC voice's default output speed; both are null for other voices. A
+and `speed` is the voice's default output speed (an RVC voice's, or one a library clip's
+entry saves, such as Clank's 1.2); both are null for other voices. A
 client preloads
 them when the voice is selected, so the knobs start at the character's defaults. Library
 clips used only as an RVC source (such as `charlie_cb`) are not listed. The REPL's
