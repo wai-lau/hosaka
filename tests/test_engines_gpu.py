@@ -254,6 +254,26 @@ def test_a_speed_stretches_each_fragment(tmp_path):
 
 
 @pytest.mark.gpu
+def test_release_hands_the_memory_back(tmp_path):
+    # Dropping Charlie freed his tensors, but glibc kept most of the pages: the server
+    # stayed 0.8 GB bigger than it needed to while Qwen or a game had the card.
+    from hosaka.library import VoiceLibrary
+    from hosaka.server.engines.chatterbox_engine import ChatterboxEngine
+
+    def rss_mib():
+        for line in open("/proc/self/status"):
+            if line.startswith("VmRSS"):
+                return int(line.split()[1]) // 1024
+
+    eng = ChatterboxEngine(VoiceLibrary(tmp_path / "voices"), slim=True)
+    assert list(eng.stream("Hello there, my friend.", "", {}))
+    before = rss_mib()
+    eng.release()
+    print(f"released {before - rss_mib()} MiB")
+    assert before - rss_mib() > 460  # 567 with the trim, 346 without (2027-01-02)
+
+
+@pytest.mark.gpu
 def test_warmup_leaves_nothing_for_the_first_request(tmp_path):
     # The first request after a load once paid ~2 s: its voice's conditionals and the
     # S3Gen graph for its length. Warm-up now makes both, for every library voice and

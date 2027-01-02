@@ -1,3 +1,4 @@
+import ctypes
 import gc
 import inspect
 import re
@@ -83,6 +84,16 @@ def _keep_speech_tokens_in_vocab(model) -> None:
         return inference(*args, speech_tokens=speech_tokens, **kw)
 
     model.s3gen.inference = in_vocab
+
+
+def _give_back_heap() -> None:
+    """Hand freed heap pages back to the system. glibc keeps them after a release: of the
+    1.1 GB a release frees, 0.78 GB stayed with the server (measured 2027-01-02), memory
+    that Qwen or a game on Windows then lacks."""
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass  # not glibc: nothing to hand back this way
 
 
 class ChatterboxEngine:
@@ -196,6 +207,7 @@ class ChatterboxEngine:
         gc.collect()
         with torch.cuda.device(self.device):
             torch.cuda.empty_cache()
+        _give_back_heap()
 
     def warmup(self) -> None:
         """Everything a first request would otherwise pay for: the graphs and each library
