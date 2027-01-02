@@ -44,5 +44,6 @@ Prove the cause before touching code.
 - Do not re-attempt the measured dead ends: stage overlap (RVC while the next source
   generates), two concurrent Chatterbox workers, `torch.compile` on T3. The numbers, the
   structural reason and the levers not yet tried are in `docs/rtf-dead-ends.md`.
-- Treat RTF ~1.1 as the floor and make playback gapless by pre-buffering (a lead
-  proportional to length, or the whole utterance), not by chasing throughput.
+- Since 2027-01-02 T3 runs as a replayed CUDA graph (RTF about 0.3 for Chatterbox), so
+  a slow voice is no longer T3's floor: time T3, S3Gen and RVC apart before changing
+  anything (`docs/rtf-dead-ends.md`).

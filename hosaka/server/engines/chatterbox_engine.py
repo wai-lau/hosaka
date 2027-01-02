@@ -9,7 +9,12 @@ from chatterbox.models.s3tokenizer import SPEECH_VOCAB_SIZE
 from chatterbox.tts import ChatterboxTTS
 from scipy.signal import resample_poly
 
-from hosaka.config import CHATTERBOX_SKIP_ALIGNMENT_SPY, CHATTERBOX_SLIM, SAMPLE_RATE
+from hosaka.config import (
+    CHATTERBOX_SKIP_ALIGNMENT_SPY,
+    CHATTERBOX_SLIM,
+    CHATTERBOX_T3_GRAPH,
+    SAMPLE_RATE,
+)
 from hosaka.library import VoiceLibrary
 
 
@@ -100,14 +105,20 @@ class ChatterboxEngine:
         self.device = device
         self.slim = slim
         self._conds = {}  # slim: (voice, clip path, mtime) -> Conditionals on the card
-        if CHATTERBOX_SKIP_ALIGNMENT_SPY:
-            skip_alignment_spy()
+        spy_skipped = CHATTERBOX_SKIP_ALIGNMENT_SPY and skip_alignment_spy()
         if slim:
             self.model = ChatterboxTTS.from_pretrained(device="cpu")
             self._move_to_card(torch.device(device))
         else:
             self.model = ChatterboxTTS.from_pretrained(device=device)
         _keep_speech_tokens_in_vocab(self.model)
+        # The graph loop replaces the package's T3 loop whole, spy included, so it goes in
+        # only where the spy is known to be unread (see skip_alignment_spy).
+        self._t3_graph = None
+        if CHATTERBOX_T3_GRAPH and spy_skipped:
+            from hosaka.server.engines import t3_graph
+
+            self._t3_graph = t3_graph.install(self.model.t3)
         self.sr = int(self.model.sr)
 
     def _move_to_card(self, dev) -> None:
@@ -168,6 +179,7 @@ class ChatterboxEngine:
         whole drop takes about 1 s and the 5070 Ti gets all but about 0.4 GB back, the
         server's CUDA context there, which stays until the server restarts."""
         self.model = None
+        self._t3_graph = None  # its static cache and graph pool go with the model
         self._conds = {}
         self._builtin = None
         gc.collect()

@@ -391,7 +391,9 @@ split. Its tiny autoregressive steps are CPU-launch-bound (~9% GPU util), so a
 busy CPU, not the card, is the first suspect for a slow Charlie. Until 2027-01-02 a
 second one was chatterbox-streaming's unused attention spy, which made every line slower
 than the one before until a restart; it is skipped now (`CHATTERBOX_SKIP_ALIGNMENT_SPY`,
-numbers in `docs/rtf-dead-ends.md`).
+numbers in `docs/rtf-dead-ends.md`). Since the same day T3's decode step runs as a
+replayed CUDA graph (`hosaka/server/engines/t3_graph.py`, `CHATTERBOX_T3_GRAPH`): one
+launch per speech token instead of hundreds, about 160 tokens a second against 28.
 
 Torch cu128 ships sm_75 kernels, so both `.venv-server` and `.venv-rvc` run on
 the 1660 as-is. Cross-engine audio moves as numpy over the pipe, so no tensor

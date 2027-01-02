@@ -45,7 +45,7 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
 
 ## Chatterbox
 
-- **Quality mode, about 4 s to first audio, by design** (measured RTF ~0.8). It delivers
+- **Quality mode: each fragment whole, by design** (RTF about 0.3 since 2027-01-02). It delivers
   each fragment whole: do not "optimize" it into per-chunk streaming within a fragment,
   which brings the stutter back. Fast first audio comes from the fragment-cap ramp
   (`FIRST_FRAGMENT_MAX_CHARS` / `FRAGMENT_GROWTH` in `config.py`, applied in
@@ -56,6 +56,9 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
   hooks layer 9 on every call and never lets go, and forces slow attention in every layer,
   for a check it never runs. `skip_alignment_spy` keeps the spy when the installed
   package calls that check. Numbers: `docs/rtf-dead-ends.md`.
+- **T3's decode loop is a replayed CUDA graph** (`CHATTERBOX_T3_GRAPH`, `t3_graph.py`): it
+  copies chatterbox-streaming 0.1.3's sampling, so a package upgrade means checking it
+  against the package's `T3.inference` (same seeds: likeness, pitch, the recognizer).
 - **Chatterbox runs slim** (`CHATTERBOX_SLIM`): T3 and S3Gen's flow in fp16 on the card,
   the vocoder fp32, and everything that only reads the reference clip (s3tokenizer,
   speaker and voice encoders) stays on the CPU, used once per voice. Keep the vocoder and

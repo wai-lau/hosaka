@@ -45,6 +45,19 @@ batch of two). Neither parallelism nor compile touches that.
 
   Voice likeness to the old build's takes: 0.998 and 0.994; the old build against itself
   with other seeds: 0.994 and 0.976. The recognizer heard the same words.
+- Replay T3's decode step as a CUDA graph (`CHATTERBOX_T3_GRAPH`,
+  `hosaka/server/engines/t3_graph.py`, 2027-01-02). The step was launch-bound: a Python
+  pass over HF Llama, about 36 ms of kernel launches for a few ms of card work. With a
+  StaticCache and the whole step (forward, CFG, penalty, top-p, sampling, next embedding)
+  captured once, T3 makes about 160 tokens a second against 28, and S3Gen (about 0.75 s
+  a fragment) is now the larger part. Chatterbox RTF, same 12 lines and seeds:
+
+  | Voice (Chatterbox part) | Old RTF | New RTF | Likeness to old takes |
+  |---|---|---|---|
+  | Clank | 1.38 | 0.35 | 0.997 |
+  | Charlie's source | 1.20 | 0.27 | 0.988 |
+
+  This is not the `torch.compile` dead end above: no compile, one fixed-shape step.
 
 ## Levers not yet tried
 
@@ -57,7 +70,5 @@ Each is a quality or risk tradeoff and needs its own spike.
 - Cap T3's maximum decode tokens (it samples up to 1000 per fragment) if it
   over-generates.
 
-Otherwise treat RTF ~1.1 as the floor and make playback gapless by pre-buffering (a lead
-proportional to length, or the whole utterance) instead of chasing throughput. Injected
-dash pauses also add free buffer. The banked win is Charlie `speed` 1.1, which is
-gapless; it is not a throughput gain.
+With the graph, T3 is no longer the floor. What is left per fragment: S3Gen (its flow's
+ten solver steps and the vocoder), and for Charlie the RVC sidecar.

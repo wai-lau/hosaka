@@ -140,3 +140,42 @@ def test_s3gen_never_sees_a_token_past_its_vocabulary(tmp_path):
     assert wav.numel() > 0
     with pytest.raises(RuntimeError, match="no speech tokens"):
         m.s3gen.inference(speech_tokens=tokens[tokens >= 6561], ref_dict=conds.gen)
+
+
+@pytest.mark.gpu
+def test_repeat_penalty_mask_matches_hf():
+    # The graph loop keeps the ids seen so far as a mask; HF's processor gathers and
+    # scatters over the ids themselves (with repeats). Both must give the same logits.
+    import torch
+    from transformers.generation.logits_process import RepetitionPenaltyLogitsProcessor
+
+    from hosaka.server.engines.t3_graph import penalize_repeats
+
+    torch.manual_seed(0)
+    logits = torch.randn(1, 8194)
+    ids = torch.randint(0, 8194, (1, 300))
+    seen = torch.zeros(1, 8194, dtype=torch.bool).scatter_(1, ids, True)
+    want = RepetitionPenaltyLogitsProcessor(penalty=2.0)(ids, logits.clone())
+    assert torch.equal(penalize_repeats(logits, seen, 2.0), want)
+
+
+@pytest.mark.gpu
+def test_t3_graph_speaks_and_falls_back(tmp_path):
+    # T3 runs as a replayed CUDA graph (CHATTERBOX_T3_GRAPH); a prompt too long for its
+    # static cache goes to the package's own loop instead.
+    from hosaka.library import VoiceLibrary
+    from hosaka.server.engines.chatterbox_engine import ChatterboxEngine
+
+    eng = ChatterboxEngine(VoiceLibrary(tmp_path / "voices"), slim=True)
+    g = eng._t3_graph
+    assert g is not None and eng.model.t3.inference == g.inference
+    audio = np.concatenate(list(eng.stream("The graph speaks this line.", "", {})))
+    assert g.graph is not None and len(audio) > 24000 * 0.8
+    calls = []
+    original = g.original
+    g.original = lambda **kw: calls.append(kw) or original(**kw)
+    assert list(eng.stream("Still fine.", "", {}))
+    assert not calls
+    g.max_len = 64  # no prompt fits now
+    assert list(eng.stream("Too long for the cache now.", "", {}))
+    assert len(calls) == 1

@@ -94,6 +94,16 @@ CHATTERBOX_SLIM = True
 # other seeds). False keeps the spy, as before.
 CHATTERBOX_SKIP_ALIGNMENT_SPY = True
 
+# T3 makes Chatterbox's speech tokens one at a time, each step a Python pass over HF Llama
+# that launches hundreds of small kernels: the processor, not the card, set the pace (21 to
+# 28 tokens a second; speech needs 25 per second of audio). With the step captured once as
+# a CUDA graph and replayed (hosaka/server/engines/t3_graph.py), T3 makes about 160 a
+# second and a line takes a quarter of its old time: Clank's Chatterbox RTF 1.38 to 0.32,
+# Charlie's source 1.20 to 0.28 (measured 2027-01-02, same seeds: voice likeness 0.996 and
+# 0.993 to the old build's takes, pitch and the recognizer's words within take-to-take
+# spread). About 0.4 GB more of the 5070 Ti. False runs the package's own loop again.
+CHATTERBOX_T3_GRAPH = True
+
 # A dash (-- , --- , em/en dash) is a deliberate pause, not a word hyphen. The
 # chunker splits the text there into separate spoken fragments and the server
 # injects this much real silence between them (scaled up for longer dash runs:
