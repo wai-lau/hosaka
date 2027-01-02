@@ -1,7 +1,7 @@
 import math
 import re
 
-from hosaka.config import DASH_PAUSE_MS
+from hosaka.config import CHATTERBOX_MIN_SENTENCE_CHARS, DASH_PAUSE_MS
 
 _SENT_END = re.compile(r"(?<=[.!?])\s+")
 _CLAUSE_END = re.compile(r"[,;:](?=\s)")
@@ -148,12 +148,15 @@ def _ramp_wrap(
     start: int = 0,
 ) -> list[str]:
     """Emit fragments whose size cap grows geometrically from first_max_chars
-    to max_chars, breaking at clause/word boundaries and never merging across
+    to max_chars, breaking at clause/word boundaries. A sentence shorter than
+    CHATTERBOX_MIN_SENTENCE_CHARS is joined to the next one (Chatterbox garbles
+    a fragment of a word or two); otherwise fragments never merge across
     sentence boundaries. The cap for the k-th emitted fragment is
     min(max_chars, ceil(first_max_chars * growth**k)), where k counts from
     `start` -- so the ramp continues across dash pauses instead of resetting.
     Early fragments are small for fast first-audio and stay within the gapless
     budget."""
+    sentences = _join_short(sentences, CHATTERBOX_MIN_SENTENCE_CHARS)
     out: list[str] = []
     for i, sentence in enumerate(sentences):
         s = sentence.strip()
@@ -171,6 +174,21 @@ def _ramp_wrap(
             out.append(piece)
             first_piece = False
     return out
+
+
+def _join_short(sentences: list[str], min_chars: int) -> list[str]:
+    """Join each sentence shorter than min_chars to the one after it. The cut
+    that follows (_boundary) falls at a clause or word past the cap's halfway
+    point, so the short sentence never ends up alone again. A short last
+    sentence has nothing after it and stays as it is."""
+    out: list[str] = []
+    carry = ""
+    for s in sentences:
+        s = f"{carry} {s.strip()}" if carry else s.strip()
+        carry = s if len(s) < min_chars else ""
+        if not carry:
+            out.append(s)
+    return out + [carry] if carry else out
 
 
 def _boundary(s: str, limit: int) -> int:

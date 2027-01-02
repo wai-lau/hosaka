@@ -168,3 +168,40 @@ def test_ramp_schedule_gapless_where_legacy_gaps():
     legacy = [len(f) for f in split_fragments(t, first_max_chars=64)]
     assert _schedule_underrun(ramp) < 1.0  # effectively gapless
     assert _schedule_underrun(legacy) > 3.0  # legacy underruns hard
+
+
+def test_ramp_joins_a_short_first_sentence_to_the_next():
+    # Chatterbox garbles a fragment of a word or two ("Good evening." alone came out as
+    # "Queenie"), so the quality path never sends one alone.
+    text = "Good evening. Two things are done, and one is waiting for you."
+    out = split_fragments(text, first_max_chars=64, growth=1.1)
+    assert out == [text]
+
+
+def test_ramp_short_sentences_never_stand_alone_before_a_long_one():
+    text = "Hi. Okay. " + "This sentence is long enough to be spoken alone, " * 3 + "truly."
+    out = split_fragments(text, first_max_chars=64, growth=1.1)
+    assert out[0].startswith("Hi. Okay. This sentence")
+    assert all(len(f.strip()) >= 24 for f in out)
+    assert " ".join(f.strip() for f in out) == text
+
+
+def test_ramp_keeps_sentences_long_enough_apart():
+    text = "The downloads are finished, all of them. Two fixes are waiting for a review."
+    out = split_fragments(text, first_max_chars=64, growth=1.1)
+    assert [f.strip() for f in out] == [
+        "The downloads are finished, all of them.",
+        "Two fixes are waiting for a review.",
+    ]
+
+
+def test_ramp_keeps_a_short_last_sentence():
+    out = split_fragments(
+        "Two fixes are waiting for a review. Thanks.", first_max_chars=64, growth=1.1
+    )
+    assert " ".join(f.strip() for f in out) == "Two fixes are waiting for a review. Thanks."
+
+
+def test_plain_split_still_breaks_at_a_short_first_sentence():
+    # Kokoro's realtime path streams itself and keeps the plain sentence split.
+    assert split_fragments("Hi. This is the rest of a longer thought here.")[0] == "Hi."

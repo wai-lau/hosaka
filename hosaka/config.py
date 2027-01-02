@@ -69,6 +69,11 @@ PIPELINE_LEAD_MS = 1500
 FIRST_FRAGMENT_MAX_CHARS = 64
 FRAGMENT_GROWTH = 1.1
 CHATTERBOX_MAX_CHARS = 280  # hard per-fragment cap (token-limit safety)
+# A sentence shorter than this rides with the next one into Chatterbox. Alone, a two-word
+# fragment comes out garbled: "Good evening." as its own fragment was mangled in 4 of 4
+# takes (speech recognition heard "Queenie", "What meaning"), while the same words inside a
+# longer fragment were clear (2027-01-02).
+CHATTERBOX_MIN_SENTENCE_CHARS = 24
 
 # Charlie's Chatterbox, made smaller (owner choice, 2026-12-29, after an A/B by ear): T3 in
 # fp16, and each reference clip read once on the CPU, so the speech tokenizer and the

@@ -261,8 +261,11 @@ other engines unchanged.
    ceil(FIRST_FRAGMENT_MAX_CHARS * FRAGMENT_GROWTH**k))` — so the first fragment
    is small (fast first audio) and each later one stays inside the gapless budget
    at RTF ~0.8. This fragment-size schedule, not any model "streaming" flag, is
-   the real low-latency lever. Kokoro keeps the plain sentence split (it streams
-   sub-fragment audio itself). A **dash** (`--`, `---`, em/en) is split out as a
+   the real low-latency lever. A sentence shorter than
+   `CHATTERBOX_MIN_SENTENCE_CHARS` rides with the next one: Chatterbox garbled
+   "Good evening." as a fragment of its own in every take. Kokoro keeps the
+   plain sentence split (it streams sub-fragment audio itself). A **dash** (`--`,
+   `---`, em/en) is split out as a
    deliberate pause: the chunker emits a pause sentinel (`chunking.pause_ms`)
    between the spoken fragments instead of a comma, and step 4 renders it as real
    silence (`DASH_PAUSE_MS`, scaled 2x for `---`, 3x for `----+`) without calling
