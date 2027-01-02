@@ -5,6 +5,7 @@ import sys
 
 import numpy as np
 import torch
+from chatterbox.models.s3tokenizer import SPEECH_VOCAB_SIZE
 from chatterbox.tts import ChatterboxTTS
 from scipy.signal import resample_poly
 
@@ -56,6 +57,24 @@ def skip_alignment_spy() -> bool:
     return True
 
 
+def _keep_speech_tokens_in_vocab(model) -> None:
+    """Hand S3Gen only the speech tokens its embedding has. T3 samples from 8194 ids, and
+    chatterbox's drop_invalid_tokens cuts only at the start and stop tokens, so any other
+    id past the 6561 speech tokens reached S3Gen's embedding, whose out-of-range gather is
+    a device-side assert that kills the process's CUDA context (seen 2027-01-02 on
+    "Good evening." at temperature 0.8; the server then respawns and drops every stream).
+    An empty result fails that one fragment instead."""
+    inference = model.s3gen.inference
+
+    def in_vocab(*args, speech_tokens, **kw):
+        speech_tokens = speech_tokens[speech_tokens < SPEECH_VOCAB_SIZE]
+        if speech_tokens.numel() == 0:
+            raise RuntimeError("Chatterbox made no speech tokens for this fragment")
+        return inference(*args, speech_tokens=speech_tokens, **kw)
+
+    model.s3gen.inference = in_vocab
+
+
 class ChatterboxEngine:
     """Original Chatterbox cloning + tuning, run as a NON-realtime QUALITY mode.
 
@@ -88,6 +107,7 @@ class ChatterboxEngine:
             self._move_to_card(torch.device(device))
         else:
             self.model = ChatterboxTTS.from_pretrained(device=device)
+        _keep_speech_tokens_in_vocab(self.model)
         self.sr = int(self.model.sr)
 
     def _move_to_card(self, dev) -> None:

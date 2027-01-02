@@ -117,7 +117,10 @@ Benchmarked on the 5070 Ti + WSL2:
   fragment reaches first audio in ~3-4s, and because RTF < 1 every later fragment
   finishes generating before the previous one finishes playing, so playback stays
   gapless. Full knob set retained. (An earlier RTF ~1.0 / "~2s overhead" reading
-  was a one-off GPU degrading toward a CUDA crash, not normal operation.)
+  was read as the GPU degrading toward a CUDA crash. Two causes of slowing and of
+  that crash turned out to be Chatterbox's own, both fixed 2027-01-02: an attention
+  hook added on every call, and speech-token ids past S3Gen's vocabulary, which made
+  its embedding assert on the card.)
 
 Fast realtime cloning is a deferred follow-up: **Chatterbox-Turbo** (now on HF,
 distilled 1-step vocoder, 350M, ~RTF 0.5) or XTTS-v2 — a model swap with quality

@@ -61,9 +61,13 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
   speaker and voice encoders) stays on the CPU, used once per voice. Keep the vocoder and
   the s3tokenizer in fp32. A change here is checked by ear against the files in
   `.archaeology/charlie-small/` (same seed: same length, likeness 1.00).
-- A lone RTF ~2.0 reading means the GPU is degrading toward a crash: re-measure after a
-  clean restart, don't "fix" the model. Gaps or a slow voice: use the
-  `diagnose-audio-gaps` skill before changing code.
+- **S3Gen gets only speech tokens in its vocabulary** (`_keep_speech_tokens_in_vocab`):
+  T3 can sample an id past the 6561 speech tokens, and S3Gen's embedding then made a
+  device-side assert that killed the CUDA context. Keep the filter.
+- Two things once read as a GPU degrading toward a crash were Chatterbox's own: the hook
+  leak (slower with every line) and the out-of-vocabulary token (the gather assert), both
+  fixed 2027-01-02. A slow reading now: re-measure after a clean restart, don't "fix" the
+  model. Gaps or a slow voice: use the `diagnose-audio-gaps` skill before changing code.
 
 ## Voices and placement
 

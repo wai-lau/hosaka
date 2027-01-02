@@ -120,3 +120,23 @@ def test_the_spy_stays_when_the_package_reads_it():
 
     assert _CHECK_CALLED.search("        logits = self.alignment_stream_analyzer.step(logits)")
     assert not _CHECK_CALLED.search("        # logits = self.alignment_stream_analyzer.step(x)")
+
+
+@pytest.mark.gpu
+def test_s3gen_never_sees_a_token_past_its_vocabulary(tmp_path):
+    # T3 can sample an id past S3Gen's 6561 speech tokens; S3Gen's embedding then made a
+    # device-side assert that killed the CUDA context. Such ids are dropped first.
+    import torch
+
+    from hosaka.library import VoiceLibrary
+    from hosaka.server.engines.chatterbox_engine import ChatterboxEngine
+
+    eng = ChatterboxEngine(VoiceLibrary(tmp_path / "voices"), slim=True)
+    m = eng.model
+    conds = eng._conds_for("")
+    tokens = torch.tensor([100, 200, 7000, 300, 8000, 400] * 10, device=m.device)
+    wav, _ = m.s3gen.inference(speech_tokens=tokens, ref_dict=conds.gen)
+    torch.cuda.synchronize()
+    assert wav.numel() > 0
+    with pytest.raises(RuntimeError, match="no speech tokens"):
+        m.s3gen.inference(speech_tokens=tokens[tokens >= 6561], ref_dict=conds.gen)
