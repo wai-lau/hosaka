@@ -243,7 +243,7 @@ RVC_VOICES = {
         # docs/rtf-dead-ends.md.
         "speed": 1.1,
         "description": "Charlie Morningstar (Hazbin Hotel) -- Chatterbox clone + RVC erika",
-        "name": "Charlie",
+        "name": "Charlie (full sound)",
     },
 }
 

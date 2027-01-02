@@ -173,7 +173,7 @@ def test_voices_carry_a_name_to_show(tmp_path):
     assert voices["robot_cb"]["name"] == "Robot (full sound)"
     assert voices["plain_cb"]["name"] is None
     assert voices["nicole"]["name"] is None
-    assert voices["charlie"]["name"] == RVC_VOICES["charlie"]["name"] == "Charlie"
+    assert voices["charlie"]["name"] == RVC_VOICES["charlie"]["name"] == "Charlie (full sound)"
     PIPER_VOICES["glados2"] = {"model": tmp_path / "m.onnx", "name": "GLaDOS (two)"}
     try:
         voices = {v["id"]: v for v in client.get("/v1/voices").json()}
