@@ -58,6 +58,12 @@ batch of two). Neither parallelism nor compile touches that.
   | Charlie's source | 1.20 | 0.27 | 0.988 |
 
   This is not the `torch.compile` dead end above: no compile, one fixed-shape step.
+- Replay S3Gen's flow estimator as CUDA graphs per length bucket (`CHATTERBOX_S3GEN_GRAPH`,
+  `hosaka/server/engines/s3gen_graph.py`, 2027-01-02). Its ten solver steps took 0.56 s a
+  fragment whatever the length; padded to a multiple of 128 frames (masked, and the
+  estimator is causal with per-frame LayerNorm) they take about 0.2 s. Chatterbox RTF
+  0.35 to 0.22 (Clank) and 0.27 to 0.20 (Charlie's source), likeness 0.998 and 0.992,
+  same tokens.
 
 ## Levers not yet tried
 
@@ -70,5 +76,5 @@ Each is a quality or risk tradeoff and needs its own spike.
 - Cap T3's maximum decode tokens (it samples up to 1000 per fragment) if it
   over-generates.
 
-With the graph, T3 is no longer the floor. What is left per fragment: S3Gen (its flow's
-ten solver steps and the vocoder), and for Charlie the RVC sidecar.
+With both graphs, T3 (about 0.6 s for a 3 s fragment) is the larger part again, then the
+flow (0.2 s), the vocoder (0.05 s), and for Charlie the RVC sidecar.

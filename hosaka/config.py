@@ -110,6 +110,14 @@ CHATTERBOX_SKIP_ALIGNMENT_SPY = True
 # spread). About 0.4 GB more of the 5070 Ti. False runs the package's own loop again.
 CHATTERBOX_T3_GRAPH = True
 
+# S3Gen's flow runs its estimator ten times a fragment, as launch-bound as T3 was: 0.56 s a
+# fragment whatever its length. As CUDA graphs per length bucket
+# (hosaka/server/engines/s3gen_graph.py) the ten steps take about 0.2 s: Chatterbox RTF
+# 0.35 to 0.22 for Clank, 0.27 to 0.20 for Charlie's source (measured 2027-01-02, same
+# seeds: likeness 0.998 and 0.992, the same tokens, the recognizer's words the same). About
+# 0.1 GB more of the 5070 Ti. False runs the estimator plain.
+CHATTERBOX_S3GEN_GRAPH = True
+
 # A dash (-- , --- , em/en dash) is a deliberate pause, not a word hyphen. The
 # chunker splits the text there into separate spoken fragments and the server
 # injects this much real silence between them (scaled up for longer dash runs:

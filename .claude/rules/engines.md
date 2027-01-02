@@ -59,6 +59,9 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
 - **T3's decode loop is a replayed CUDA graph** (`CHATTERBOX_T3_GRAPH`, `t3_graph.py`): it
   copies chatterbox-streaming 0.1.3's sampling, so a package upgrade means checking it
   against the package's `T3.inference` (same seeds: likeness, pitch, the recognizer).
+- **S3Gen's flow estimator runs as CUDA graphs** (`CHATTERBOX_S3GEN_GRAPH`, `s3gen_graph.py`),
+  one per 128-frame bucket, the input padded with masked zeros. That holds only while the
+  estimator is causal with per-frame norms: check padded against plain after an upgrade.
 - **Chatterbox runs slim** (`CHATTERBOX_SLIM`): T3 and S3Gen's flow in fp16 on the card,
   the vocoder fp32, and everything that only reads the reference clip (s3tokenizer,
   speaker and voice encoders) stays on the CPU, used once per voice. Keep the vocoder and

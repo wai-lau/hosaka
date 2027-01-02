@@ -396,6 +396,8 @@ than the one before until a restart; it is skipped now (`CHATTERBOX_SKIP_ALIGNME
 numbers in `docs/rtf-dead-ends.md`). Since the same day T3's decode step runs as a
 replayed CUDA graph (`hosaka/server/engines/t3_graph.py`, `CHATTERBOX_T3_GRAPH`): one
 launch per speech token instead of hundreds, about 160 tokens a second against 28.
+S3Gen's flow estimator, run ten times a fragment, is replayed the same way, one graph per
+128-frame length bucket (`hosaka/server/engines/s3gen_graph.py`).
 
 Torch cu128 ships sm_75 kernels, so both `.venv-server` and `.venv-rvc` run on
 the 1660 as-is. Cross-engine audio moves as numpy over the pipe, so no tensor

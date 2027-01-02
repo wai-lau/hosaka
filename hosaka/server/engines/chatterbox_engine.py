@@ -11,6 +11,7 @@ from scipy.signal import resample_poly
 
 from hosaka.config import (
     CHATTERBOX_MIN_SENTENCE_CHARS,
+    CHATTERBOX_S3GEN_GRAPH,
     CHATTERBOX_SHORT_TEXT_REPEAT,
     CHATTERBOX_SKIP_ALIGNMENT_SPY,
     CHATTERBOX_SLIM,
@@ -122,6 +123,11 @@ class ChatterboxEngine:
             from hosaka.server.engines import t3_graph
 
             self._t3_graph = t3_graph.install(self.model.t3)
+        self._s3gen_graph = None
+        if CHATTERBOX_S3GEN_GRAPH:
+            from hosaka.server.engines import s3gen_graph
+
+            self._s3gen_graph = s3gen_graph.install(self.model.s3gen)
         self.sr = int(self.model.sr)
 
     def _move_to_card(self, dev) -> None:
@@ -183,6 +189,7 @@ class ChatterboxEngine:
         server's CUDA context there, which stays until the server restarts."""
         self.model = None
         self._t3_graph = None  # its static cache and graph pool go with the model
+        self._s3gen_graph = None
         self._conds = {}
         self._builtin = None
         gc.collect()

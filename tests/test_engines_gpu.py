@@ -202,3 +202,33 @@ def test_a_single_short_sentence_is_said_twice_and_cut(tmp_path, monkeypatch):
     said.clear()
     assert list(eng.stream("Ouch! Poor toe.", "", {})) and said == ["Ouch! Poor toe."]
     assert len(both) > 0
+
+
+@pytest.mark.gpu
+def test_s3gen_graph_matches_the_plain_estimator(tmp_path):
+    # S3Gen's estimator runs as a CUDA graph per length bucket, its input padded with
+    # masked zeros: the real frames come out as the plain forward gives them (to fp16
+    # rounding), and two lengths in one bucket share one graph.
+    import torch
+
+    from hosaka.library import VoiceLibrary
+    from hosaka.server.engines.chatterbox_engine import ChatterboxEngine
+
+    eng = ChatterboxEngine(VoiceLibrary(tmp_path / "voices"), slim=True)
+    g = eng._s3gen_graph
+    est = eng.model.s3gen.flow.decoder.estimator
+    assert g is not None and est.forward is g
+    dt, dev = next(est.parameters()).dtype, eng.model.device
+    torch.manual_seed(0)
+    for n in (310, 300):  # one bucket of 128 frames: 384; the longer first leaves stale frames
+        x, mu, cond = (torch.randn(2, 80, n, dtype=dt, device=dev) for _ in range(3))
+        mask = torch.ones(2, 1, n, dtype=dt, device=dev)
+        t = torch.rand(2, dtype=dt, device=dev)
+        spks = torch.randn(2, 80, dtype=dt, device=dev)
+        with torch.inference_mode():
+            want = g.forward(x, mask, mu, t, spks, cond)
+            got = g(x, mask, mu, t, spks, cond)
+        assert got.shape == want.shape
+        assert (got - want).abs().mean() < 0.01 * want.abs().mean()
+    assert list(g.graphs) == [384]
+    assert list(eng.stream("The flow runs as a graph now.", "", {}))
