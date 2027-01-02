@@ -38,7 +38,8 @@ it / startup", "GPU-mode arbiter service" and "Remote / web access".
   aside for a Qwen model or a game (`hosaka/gpu_room.py`). Keep it unable to push: it
   loads only with room to spare, waits out the hold after a drop, restarts the server
   only with no client connected, and does nothing outside homo. Mode verbs and `keep`
-  share `switch.lock`.
+  share `switch.lock`. In homo it stops the system ollama that comes up with Linux, but
+  only after 300 s with no model loaded and no client connected.
 - The 5070 Ti holds one of Charlie or a Qwen model (`scripts/qwen_lock.sh`). homo first
   unloads Qwen's model (its server stays up, idle) and is refused if it will not unload.
   While a Qwen model is loaded the server starts nicole-only (no Charlie, no GLaDOS: the

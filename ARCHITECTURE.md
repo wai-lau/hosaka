@@ -484,8 +484,11 @@ overfilling: Qwen's loader reads free memory from the WSL driver, which does not
 Charlie's (15,011 MiB free there against 12,621 by the Windows reading, measured
 2026-12-29), so beside Charlie it still takes its full 11.9 GB. A mode verb and `keep`
 never run at once (`$XDG_STATE_HOME/hosaka/switch.lock`): a verb waits, `keep` skips its
-round. The other
-modes are explicit asks to keep Charlie off, so `keep` does nothing outside homo.
+round. The other modes are explicit asks to keep Charlie off, so `keep` does nothing
+outside homo. The system ollama unit is enabled, so it comes up by itself with Linux, even
+in homo; `keep` stops it once it has run 300 s with no model loaded and no client
+connected (no answer counts as in use). Without that, Charlie stayed off for a day after
+a restart (2026-12-31 to 2027-01-01).
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false},

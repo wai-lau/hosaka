@@ -18,6 +18,8 @@ import textwrap
 import time
 from pathlib import Path
 
+import pytest
+
 from tests.test_qwen_lock import fake_curl
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "gpu_mode.sh"
@@ -50,7 +52,11 @@ def _fake_bin(tmp_path: Path, ollama: str, hosaka: str, charlie: str | None = No
         esac
         case "$verb" in
           is-active) cat "$sf";;
-          show) cat "{tmp_path}/mainpid" 2>/dev/null;;  # show -p MainPID --value
+          show)  # show -p MainPID --value hosaka-server | -p ActiveEnterTimestamp ... ollama
+            case "$*" in
+              *ActiveEnterTimestamp*) cat "{tmp_path}/ollama.since" 2>/dev/null;;
+              *) cat "{tmp_path}/mainpid" 2>/dev/null;;
+            esac;;
           start|restart)
             # record which Charlie setting the server would boot with
             c=$(cat "{tmp_path}/xdg/hosaka/charlie" 2>/dev/null || echo none)
@@ -606,8 +612,42 @@ def test_keep_does_nothing_outside_homo(tmp_path):
         assert _log(tmp_path / asked) == ""
 
 
-def test_keep_never_touches_a_running_ollama(tmp_path):
+def _ollama(tmp_path, up_s: float = 3600, models: str | None = "[]", client: bool = False):
+    """The system ollama has been active `up_s` seconds, /api/ps lists `models` (None: no
+    answer), and `client` puts an open connection in ss's output."""
+    since = time.strftime("%a %Y-%m-%d %H:%M:%S %Z", time.localtime(time.time() - up_s))
+    (tmp_path / "ollama.since").write_text(since + "\n")
+    if models is not None:
+        (tmp_path / "ps.json").write_text('{"models":' + models + "}\n")
+    if client:
+        (tmp_path / "ss.out").write_text("ESTAB 0 0 127.0.0.1:11434 127.0.0.1:51000\n")
+
+
+def test_keep_stops_an_idle_ollama_that_came_up_with_linux(tmp_path):
+    # homo asks for ollama off, but its unit starts by itself at boot; keep stopped there
+    # for days (2026-12-31 to 2027-01-01) with Charlie off.
     bindir, env = _keep(tmp_path, ollama="active")
+    _ollama(tmp_path)
+    r = _run(tmp_path, bindir, "keep", **env)
+    assert r.returncode == 0, r.stderr
+    log = _log(tmp_path)
+    assert log.index("stop ollama") < log.index("POST /charlie/on")  # free the card first
+    assert _charlie(tmp_path) == "on"
+    assert "stopped the system ollama" in r.stdout and "Charlie is back" in r.stdout
+
+
+@pytest.mark.parametrize(
+    "why",
+    [
+        {"models": '[{"name":"gpt-oss:20b"}]'},  # a model is loaded
+        {"client": True},  # someone is talking to it
+        {"up_s": 60},  # just started, perhaps by hand: given the hold's time
+        {"models": None},  # no answer: counted as in use
+    ],
+)
+def test_keep_leaves_an_ollama_that_may_be_in_use_alone(tmp_path, why):
+    bindir, env = _keep(tmp_path, ollama="active")
+    _ollama(tmp_path, **why)
     assert _run(tmp_path, bindir, "keep", **env).returncode == 0
     assert _log(tmp_path) == ""
 

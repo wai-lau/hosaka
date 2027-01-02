@@ -110,6 +110,22 @@ no_users() {
   [ -z "$out" ]
 }
 
+# The system ollama has run at least HOSAKA_KEEP_HOLD_S with no model loaded and no client
+# connected. Its unit is enabled, so it comes up by itself with Linux, even in homo, and
+# keep then never brought Charlie back (off from 2026-12-31 19:34 to 2027-01-01 23:44).
+# A fresh start gets the hold's time to be used; no answer counts as in use.
+ollama_url=${HOSAKA_OLLAMA_URL:-http://127.0.0.1:11434}
+ollama_idle_long() {
+  local since out
+  since=$(systemctl show -p ActiveEnterTimestamp --value ollama 2>/dev/null)
+  [ -n "$since" ] && since=$(date -d "$since" +%s 2>/dev/null) || return 1
+  [ $(($(date +%s) - since)) -ge "${HOSAKA_KEEP_HOLD_S:-300}" ] || return 1
+  out=$(curl -fsS -m 3 "$ollama_url/api/ps" 2>/dev/null) || return 1
+  case $out in *'"models":[]'*) ;; *) return 1 ;; esac
+  out=$(ss -tnH state established "( sport = :${ollama_url##*:} )" 2>/dev/null) || return 1
+  [ -z "$out" ]
+}
+
 set_charlie() { mkdir -p "$(dirname "$state")"; echo "$1" > "$state"; }
 set_asked()   { mkdir -p "$(dirname "$asked")"; echo "$1" > "$asked"; }
 asked_lomo()  { [ "$(cat "$asked" 2>/dev/null)" = lomo ]; }
@@ -182,7 +198,11 @@ keep() {
       return 0
       ;;
   esac
-  ollama_active && return 0
+  if ollama_active; then
+    ollama_idle_long || return 0 # in use or just started: leave it
+    sudo systemctl stop ollama
+    echo "keep: stopped the system ollama, idle in homo (it starts by itself with Linux)"
+  fi
   refuse_if_qwen_holds_gpu 2>/dev/null || return 0
   held_off && return 0
   free=$(room room) || return 0
