@@ -76,7 +76,7 @@ voices AND hits <1s on this card. So the work is split:
 
 | Engine | Role | Why | Latency on this box |
 |--------|------|-----|---------------------|
-| **Kokoro-82M** | the realtime path | tiny, fast (~28 English voices in the model; 1 curated as offered -- `nicole`) | ~60ms to first audio |
+| **Kokoro-82M** | the realtime path | tiny, fast (~28 English voices in the model; 2 offered: `nicole`, British `emma`) | ~60ms to first audio |
 | **Chatterbox** (original, `davidbrowne17/chatterbox-streaming`) | cloning + tuning | best open zero-shot clone, keeps `exaggeration`/`cfg_weight`/`temperature` | RTF ~0.8; ~4s to first audio (see below) |
 | **Piper** (VITS, CPU) | fixed character voices (GLaDOS) | pretrained single-speaker `.onnx` voices, non-autoregressive — runs off-GPU and beats realtime | RTF 0.04-0.2; ~40-80ms to first audio |
 | **RVC v2** (GPU sidecar) | converted character voices (Charlie) | retrieval-based voice conversion; per-voice source engine -- Charlie sources from a Chatterbox clone (emotion) then RVC locks the timbre; GPU but tiny (~0.5-1 GB VRAM) | quality path, ~4-5s to first audio |

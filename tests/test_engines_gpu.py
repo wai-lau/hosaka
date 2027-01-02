@@ -47,6 +47,16 @@ def test_kokoro_streams_audio():
 
 
 @pytest.mark.gpu
+def test_kokoro_speaks_british_emma():
+    from hosaka.server.engines.kokoro_engine import KokoroEngine
+
+    eng = KokoroEngine()
+    chunks = list(eng.stream("Good evening. The kettle is on.", "emma", {"speed": 1.5}))
+    assert chunks and chunks[0].dtype == np.float32
+    assert eng._pipes["b"].model is eng._pipes["a"].model  # one model for both languages
+
+
+@pytest.mark.gpu
 @pytest.mark.parametrize("slim", [True, False])
 def test_chatterbox_clones_from_seed(tmp_path, slim):
     import soundfile as sf

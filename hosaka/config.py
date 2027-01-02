@@ -16,8 +16,9 @@ DEFAULT_VOICE = "glados"
 KOKORO_WARMUP_VOICE = "nicole"  # display id; resolved via KOKORO_ALIASES
 
 # User-facing Kokoro voice name -> real embedding id (KPipeline needs the real id;
-# the offered name is the alias).
-KOKORO_ALIASES = {"nicole": "af_nicole"}
+# the offered name is the alias). The id's first letter is its language: a = American,
+# b = British; KokoroEngine gives each language its own pronunciation over one model.
+KOKORO_ALIASES = {"nicole": "af_nicole", "emma": "bf_emma"}
 
 # Max requests admitted at once (the one running on the GPU + those waiting in
 # line). The GPU still serves strictly one at a time; this only bounds how deep

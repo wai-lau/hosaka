@@ -63,6 +63,7 @@ def test_voices_include_descriptions(tmp_path):
     lib.add("baked", seed, source="bake", params={"description": "a gruff narrator"})
     voices = {v["id"]: v for v in client.get("/v1/voices").json()}
     assert voices["nicole"]["description"]  # presets get a hardcoded blurb
+    assert voices["emma"]["description"]
     assert voices["baked"]["description"] == "a gruff narrator"  # from bake params
 
 
@@ -95,6 +96,16 @@ def test_speech_streams_pcm_bytes(tmp_path):
     assert r.status_code == 200
     assert len(r.content) > 0
     assert len(r.content) % 4 == 0  # float32 == 4 bytes/sample
+
+
+def test_speech_speaks_emma(tmp_path):
+    client, _ = _client(tmp_path)
+    r = client.post(
+        "/v1/audio/speech",
+        json={"input": "Good evening.", "backend": "kokoro", "voice": "emma"},
+    )
+    assert r.status_code == 200
+    assert len(r.content) > 0
 
 
 def test_speech_unknown_backend_is_400(tmp_path):

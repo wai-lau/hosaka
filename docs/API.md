@@ -38,7 +38,7 @@ Request body:
 {
   "input": "text to speak",
   "backend": "piper | kokoro | chatterbox | rvc",
-  "voice": "glados | nicole | charlie | <library voice id>",
+  "voice": "glados | nicole | emma | charlie | <library voice id>",
   "params": {"exaggeration": 0.5, "cfg_weight": 0.4,
              "temperature": 0.8, "speed": 1.0}
 }

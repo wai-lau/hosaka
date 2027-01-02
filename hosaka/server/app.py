@@ -34,13 +34,14 @@ from hosaka.server.engines.base import CharlieControl, EngineRegistry
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"  # bundled browser client
 
-# Curated to a single preset by choice -- the other ~28 Kokoro voices are not
-# offered. "nicole" is the display name; KOKORO_ALIASES maps it to the af_nicole
-# embedding.
-KOKORO_PRESETS = ["nicole"]
+# Curated presets -- the other ~26 Kokoro voices are not offered. The display names
+# map to embeddings through KOKORO_ALIASES (nicole = af_nicole, emma = bf_emma). emma
+# was picked on 2027-01-01 for The Envoy's answers read aloud on the Pi.
+KOKORO_PRESETS = ["nicole", "emma"]
 
 KOKORO_DESC = {
     "nicole": "American female, soft and intimate",
+    "emma": "British female, clear and even",
 }
 
 
