@@ -39,6 +39,41 @@ from hosaka.server.engines.rvc_proto import (  # noqa: E402
 )
 
 
+class _KeptIndex:
+    """A voice's faiss index and all its vectors, made once. rvc-python reads the index
+    file and rebuilds every vector from it on every request: 0.09 s of a 0.39 s
+    conversion (measured 2027-01-02). The vectors are read-only, so a write fails loudly
+    instead of changing the next request."""
+
+    def __init__(self, index):
+        self._index = index
+        self._all = None
+
+    def reconstruct_n(self, start, n):
+        if start != 0 or n != self._index.ntotal:
+            return self._index.reconstruct_n(start, n)
+        if self._all is None:
+            self._all = self._index.reconstruct_n(0, n)
+            self._all.setflags(write=False)
+        return self._all
+
+    def __getattr__(self, name):
+        return getattr(self._index, name)
+
+
+def keep_indexes(read_index):
+    """A faiss.read_index that reads each file once, while its modification time holds."""
+    kept = {}
+
+    def read(path, *args):
+        key = (str(path), os.stat(path).st_mtime_ns, args)
+        if key not in kept:
+            kept[key] = _KeptIndex(read_index(path, *args))
+        return kept[key]
+
+    return read
+
+
 def load_voices(specs):
     """specs: ["id=pth:index", ...] -> {id: RVCInference}.
 
@@ -46,8 +81,10 @@ def load_voices(specs):
     locates the hubert/rmvpe assets in its own base_model dir (pre-seeded by
     setup_rvc_venv.sh from the fetched models), so no asset paths are needed here.
     """
+    import faiss
     from rvc_python.infer import RVCInference
 
+    faiss.read_index = keep_indexes(faiss.read_index)  # rvc-python calls it per request
     voices = {}
     for spec in specs:
         vid, paths = spec.split("=", 1)
