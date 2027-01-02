@@ -31,6 +31,9 @@ Prove the cause before touching code.
   runs at RTF ~1.1 to 1.3 when healthy. A reading of ~1.7 or more is GPU degradation:
   restart the unit and re-measure before "fixing" anything. The same goes for a lone
   Chatterbox reading of RTF ~2.0.
+- Slower with every line until a restart was chatterbox-streaming's attention spy
+  (a hook added per call), skipped since 2027-01-02. If that comes back, count the hooks
+  on `model.t3.tfmr.layers[9].self_attn._forward_hooks` before blaming the card.
 - A slow Charlie is CPU contention first (T3 is launch-bound): check `uptime`/`top`.
 - Punctuation only moves where the seams land, never RTF. The chunker breaks on
   sentence enders (`. ! ?`); a dash is a pause (real injected silence), not a break. See

@@ -1,16 +1,59 @@
 import gc
+import inspect
+import re
+import sys
 
 import numpy as np
 import torch
 from chatterbox.tts import ChatterboxTTS
 from scipy.signal import resample_poly
 
-from hosaka.config import CHATTERBOX_SLIM, SAMPLE_RATE
+from hosaka.config import CHATTERBOX_SKIP_ALIGNMENT_SPY, CHATTERBOX_SLIM, SAMPLE_RATE
 from hosaka.library import VoiceLibrary
 
 
 def _half(v):
     return v.half() if torch.is_tensor(v) and v.is_floating_point() else v
+
+
+class _NoAlignmentSpy:
+    """Stands in for chatterbox's AlignmentStreamAnalyzer: takes its arguments, hooks
+    nothing."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+
+# A call of the analyzer's check outside a comment: a package that reads the spy.
+_CHECK_CALLED = re.compile(r"^[^#\n]*analyzer\.step\(", re.M)
+
+
+def skip_alignment_spy() -> bool:
+    """Stop T3's attention spy (CHATTERBOX_SKIP_ALIGNMENT_SPY in hosaka/config.py). The
+    package builds an AlignmentStreamAnalyzer in every T3.inference call, whose hook on
+    layer 9 is never removed, and asks every layer for its attention, which keeps them off
+    the fast attention kernels. This swaps in an analyzer that hooks nothing and drops the
+    request. It changes nothing, and says so, when the installed package calls the
+    analyzer's check, since the spy then matters. Applies to the whole process, once."""
+    import chatterbox.models.t3.t3 as t3mod
+    from chatterbox.models.t3.inference import t3_hf_backend
+
+    backend = t3_hf_backend.T3HuggingfaceBackend
+    if getattr(backend.forward, "_no_attentions", False):
+        return True
+    if any(_CHECK_CALLED.search(inspect.getsource(m)) for m in (t3mod, t3_hf_backend)):
+        print("hosaka: this chatterbox reads its alignment spy; keeping it", file=sys.stderr)
+        return False
+    t3mod.AlignmentStreamAnalyzer = _NoAlignmentSpy
+    forward = backend.forward
+
+    def without_attentions(self, *args, **kwargs):
+        kwargs["output_attentions"] = False  # nothing reads them
+        return forward(self, *args, **kwargs)
+
+    without_attentions._no_attentions = True
+    backend.forward = without_attentions
+    return True
 
 
 class ChatterboxEngine:
@@ -38,6 +81,8 @@ class ChatterboxEngine:
         self.device = device
         self.slim = slim
         self._conds = {}  # slim: (voice, clip path, mtime) -> Conditionals on the card
+        if CHATTERBOX_SKIP_ALIGNMENT_SPY:
+            skip_alignment_spy()
         if slim:
             self.model = ChatterboxTTS.from_pretrained(device="cpu")
             self._move_to_card(torch.device(device))

@@ -25,12 +25,26 @@ time to work (it sits near 26% utilization) were measured and rejected.
   compile and dynamic machinery adds net cost. Don't retry compile on the whole T3
   module.
 
-The structural reason, from the spikes: `t3.tfmr` is an HF `LlamaModel` forced onto
-manual (eager) attention, because Chatterbox requests `output_attentions=True` for its
-alignment hook (the same hook that pins transformers to 4.46.3). Every T3 step therefore
-runs slow attention, and `cfg_weight` makes it two forward passes per step (conditional
-and unconditional). Those are the real costs, and neither parallelism nor compile
-touches them.
+The structural reason, from the spikes: `t3.tfmr` is an HF `LlamaModel`, and
+`cfg_weight` makes every T3 step two forward passes (conditional and unconditional, as a
+batch of two). Neither parallelism nor compile touches that.
+
+## Levers that worked
+
+- Skip chatterbox-streaming's alignment spy (`CHATTERBOX_SKIP_ALIGNMENT_SPY`,
+  2027-01-02). Every `T3.inference` call built an analyzer that hooked layer 9 (a copy of
+  its attention to the CPU at each step, never removed, so each line slowed the next until
+  a restart) and asked all 30 layers for their attention, which forced eager attention
+  instead of SDPA. Nothing read it: the analyzer's check is commented out in that
+  package. Skipped, over 12 lines per voice with the same seeds, off a busy core:
+
+  | Voice (Chatterbox part) | Old tokens/s | New tokens/s | Old RTF | New RTF |
+  |---|---|---|---|---|
+  | Clank | 21.2 | 28.0 | 1.38 | 1.10 |
+  | Charlie's source | 23.3 | 28.4 | 1.20 | 1.02 |
+
+  Voice likeness to the old build's takes: 0.998 and 0.994; the old build against itself
+  with other seeds: 0.994 and 0.976. The recognizer heard the same words.
 
 ## Levers not yet tried
 

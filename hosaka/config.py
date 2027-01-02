@@ -84,6 +84,16 @@ CHATTERBOX_MIN_SENTENCE_CHARS = 24
 # before; it stays one setting away until the small one has run well for some days.
 CHATTERBOX_SLIM = True
 
+# chatterbox-streaming builds an attention spy in every T3 call: a hook on layer 9 that
+# copies its attention to the CPU at each step, and a request for every layer's attention,
+# which forces slow attention in all 30 layers. Nothing reads what it gathers (its check is
+# commented out in that package), and the hooks are never removed, so each line spoken made
+# the next one slower until a restart. Skipped, T3 makes about 28 speech tokens a second
+# instead of 21 and a line takes 0.8 of its old time (measured 2027-01-02, same seeds:
+# voice likeness 0.998 to the old build's takes, closer than the old build to itself with
+# other seeds). False keeps the spy, as before.
+CHATTERBOX_SKIP_ALIGNMENT_SPY = True
+
 # A dash (-- , --- , em/en dash) is a deliberate pause, not a word hyphen. The
 # chunker splits the text there into separate spoken fragments and the server
 # injects this much real silence between them (scaled up for longer dash runs:

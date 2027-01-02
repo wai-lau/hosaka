@@ -52,6 +52,10 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
   `_fragments_for`); realtime is the Kokoro preset path. Details: `ARCHITECTURE.md`
   "Realtime vs quality".
 - Skip bf16: T3 is overhead-bound (no gain) and a full cast crashes the s3tokenizer FFT.
+- **T3's alignment spy is skipped** (`CHATTERBOX_SKIP_ALIGNMENT_SPY`): chatterbox-streaming
+  hooks layer 9 on every call and never lets go, and forces slow attention in every layer,
+  for a check it never runs. `skip_alignment_spy` keeps the spy when the installed
+  package calls that check. Numbers: `docs/rtf-dead-ends.md`.
 - **Chatterbox runs slim** (`CHATTERBOX_SLIM`): T3 and S3Gen's flow in fp16 on the card,
   the vocoder fp32, and everything that only reads the reference clip (s3tokenizer,
   speaker and voice encoders) stays on the CPU, used once per voice. Keep the vocoder and

@@ -385,7 +385,10 @@ server sharing the 5070 Ti):
 Placement does not move Chatterbox's RTF: with another process saturating the
 CPU (load 24 on 12 cores), Chatterbox ran at RTF ~2.6-3.0 with or without the
 split. Its tiny autoregressive steps are CPU-launch-bound (~9% GPU util), so a
-busy CPU, not the card, is the first suspect for a slow Charlie.
+busy CPU, not the card, is the first suspect for a slow Charlie. Until 2027-01-02 a
+second one was chatterbox-streaming's unused attention spy, which made every line slower
+than the one before until a restart; it is skipped now (`CHATTERBOX_SKIP_ALIGNMENT_SPY`,
+numbers in `docs/rtf-dead-ends.md`).
 
 Torch cu128 ships sm_75 kernels, so both `.venv-server` and `.venv-rvc` run on
 the 1660 as-is. Cross-engine audio moves as numpy over the pipe, so no tensor

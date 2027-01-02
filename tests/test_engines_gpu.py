@@ -95,3 +95,28 @@ def test_chatterbox_clones_from_seed(tmp_path, slim):
         assert not next(m.ve.parameters()).is_cuda
         list(eng.stream("Once more.", "seed1", {**knobs, "exaggeration": 0.85}))
         assert len(eng._conds) == 1, "the clip was read again"
+
+
+@pytest.mark.gpu
+def test_chatterbox_adds_no_hook_per_line(tmp_path):
+    # chatterbox-streaming hooked T3's layer 9 once more on every line and never let go,
+    # so each line made the next slower until a restart; the spy is skipped
+    # (CHATTERBOX_SKIP_ALIGNMENT_SPY).
+    from hosaka.library import VoiceLibrary
+    from hosaka.server.engines.chatterbox_engine import ChatterboxEngine
+
+    eng = ChatterboxEngine(VoiceLibrary(tmp_path / "voices"), slim=True)
+    attn = eng.model.t3.tfmr.layers[9].self_attn
+    for text in ("One line.", "Two lines.", "Three lines."):
+        assert list(eng.stream(text, "", {}))
+    assert not attn._forward_hooks
+    assert "forward" not in vars(attn), "the layer's forward was wrapped"
+
+
+@pytest.mark.gpu
+def test_the_spy_stays_when_the_package_reads_it():
+    # A chatterbox that calls the analyzer's check needs the spy: the skip keeps it then.
+    from hosaka.server.engines.chatterbox_engine import _CHECK_CALLED
+
+    assert _CHECK_CALLED.search("        logits = self.alignment_stream_analyzer.step(logits)")
+    assert not _CHECK_CALLED.search("        # logits = self.alignment_stream_analyzer.step(x)")
