@@ -156,15 +156,12 @@ def test_voices_list_piper_when_available(tmp_path):
 
 
 def test_voices_carry_a_name_to_show(tmp_path):
-    # A voice list shows people a name ("Charlie (fast)") where one is set, else the id:
+    # A voice list shows people a name ("Clank (full sound)") where one is set, else the id:
     # piper and rvc voices take it from the config, library voices from their entry.
     from hosaka.config import PIPER_VOICES, RVC_VOICES
 
-    class Piper(FakeEngine):
-        voice_ids = ["glados", "charlie_fast"]
-
     reg = EngineRegistry(
-        kokoro=FakeEngine(), chatterbox=FakeEngine(), piper=Piper(), rvc=RvcFakeEngine()
+        kokoro=FakeEngine(), chatterbox=FakeEngine(), piper=PiperFakeEngine(), rvc=RvcFakeEngine()
     )
     lib = VoiceLibrary(tmp_path / "voices")
     clip = tmp_path / "clip.wav"
@@ -176,9 +173,13 @@ def test_voices_carry_a_name_to_show(tmp_path):
     assert voices["robot_cb"]["name"] == "Robot (full sound)"
     assert voices["plain_cb"]["name"] is None
     assert voices["nicole"]["name"] is None
-    assert voices["charlie"]["name"] == RVC_VOICES["charlie"]["name"] == "Charlie (full sound)"
-    assert voices["charlie_fast"]["name"] == PIPER_VOICES["charlie_fast"]["name"]
-    assert voices["charlie_fast"]["name"] == "Charlie (fast)"
+    assert voices["charlie"]["name"] == RVC_VOICES["charlie"]["name"] == "Charlie"
+    PIPER_VOICES["glados2"] = {"model": tmp_path / "m.onnx", "name": "GLaDOS (two)"}
+    try:
+        voices = {v["id"]: v for v in client.get("/v1/voices").json()}
+    finally:
+        del PIPER_VOICES["glados2"]
+    assert voices["glados2"]["name"] == "GLaDOS (two)"
     assert voices["glados"]["name"] is None  # glados has none set
 
 

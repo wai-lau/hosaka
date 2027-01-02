@@ -65,7 +65,7 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
 
 - **Offered voices are curated:** `nicole` and `emma` (Kokoro; display aliases
   for `af_nicole` and `bf_emma` via `KOKORO_ALIASES`; the id's first letter picks the
-  pronunciation, one model), `glados` and `charlie_fast` (Piper), `charlie` (RVC hybrid),
+  pronunciation, one model), `glados` (Piper), `charlie` (RVC hybrid),
   `clank_cb` (a Chatterbox library clone). Library clips used only as an RVC source (such
   as `charlie_cb`) stay hidden from the listing. The listing's fields (`name`, `cb`,
   `cb_params`, `speed`): `docs/API.md`.

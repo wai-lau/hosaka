@@ -159,13 +159,6 @@ PIPER_VOICES = {
         "model": PIPER_DIR / "glados" / "glados_piper_medium.onnx",
         "description": "GLaDOS (Portal), DavesArmoury",
     },
-    # Charlie trained small (2026-12-29: Piper fine-tuned on lines the full Charlie read).
-    # Starts in well under a second on the processor; the full Charlie sounds closer.
-    "charlie_fast": {
-        "model": PIPER_DIR / "charlie_fast" / "charlie_light.onnx",
-        "description": "Charlie Morningstar, small and fast (Piper, trained on the full Charlie)",
-        "name": "Charlie (fast)",
-    },
 }
 
 # RVC character voices (e.g. Charlie Morningstar). Run GPU in an isolated venv
@@ -250,7 +243,7 @@ RVC_VOICES = {
         # docs/rtf-dead-ends.md.
         "speed": 1.1,
         "description": "Charlie Morningstar (Hazbin Hotel) -- Chatterbox clone + RVC erika",
-        "name": "Charlie (full sound)",
+        "name": "Charlie",
     },
 }
 

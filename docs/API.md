@@ -23,7 +23,7 @@ List of `{id, backend, source, description, name, cb, cb_params, speed}`. `backe
 `kokoro` (presets), `chatterbox` (cloneable library clips), `piper` or `rvc` (character
 voices). `source` is `preset|recording|bake|kokoro|piper|rvc`. `description` is a short
 blurb (preset character, or the bake prompt). `name` is what a voice list shows people,
-such as `Charlie (fast)` and `Charlie (full sound)`; null means show the id.
+such as `Clank (full sound)`; null means show the id.
 
 `cb` is true when generation runs through Chatterbox, so the `exaggeration`,
 `cfg_weight` and `temperature` knobs apply. For an RVC voice whose source is a
