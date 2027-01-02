@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from hosaka.auth import bearer_ok
-from hosaka.chunking import pause_ms, split_fragments
+from hosaka.chunking import pause_ms, sound_name, split_fragments
 from hosaka.config import (
     CHATTERBOX_MAX_CHARS,
     FIRST_FRAGMENT_MAX_CHARS,
@@ -31,6 +31,7 @@ from hosaka.normalize import normalize_times
 from hosaka.schemas import SpeechRequest, VoiceInfo, request_params
 from hosaka.server.charlie_switch import add_charlie_routes
 from hosaka.server.engines.base import CharlieControl, EngineRegistry
+from hosaka.server.sounds import sound_pcm
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"  # bundled browser client
 
@@ -239,6 +240,14 @@ async def _pcm_frames(engine, voice, params, fragments, gpu_queue, lease: _SlotL
                 # synthesizing. The engine never sees the sentinel, so RVC can't
                 # hallucinate phonemes into it.
                 yield b"\x00\x00\x00\x00" * (SAMPLE_RATE * ms // 1000)
+                continue
+            sound = sound_name(frag)
+            if sound is not None:
+                # A sound tag: the voice's own recording, or nothing for a voice
+                # without one. Read off the event loop (the first read runs ffmpeg).
+                pcm = await loop.run_in_executor(None, sound_pcm, voice, sound)
+                if pcm:
+                    yield pcm
                 continue
             queue: asyncio.Queue = asyncio.Queue()
 

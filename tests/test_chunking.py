@@ -1,4 +1,4 @@
-from hosaka.chunking import pause_ms, split_fragments
+from hosaka.chunking import pause_ms, sound_name, split_fragments
 from hosaka.config import DASH_PAUSE_MS
 
 
@@ -232,3 +232,27 @@ def test_ramp_tail_rule_holds_for_every_length():
         assert all(len(f.strip()) >= 24 for f in out), (n, out)
         assert all(len(f) <= 280 for f in out), n
         assert " ".join(f.strip() for f in out) == text
+
+
+def test_a_sound_tag_leaves_a_sound_sentinel_where_it_stood():
+    # [laugh] and [evil laugh] (any case or spacing) become the "laugh" sound; the tag
+    # is never spoken, and a laugh at the start or end stays.
+    out = split_fragments("Ha! [laugh] That was close. [ Evil   Laugh ]")
+    assert [sound_name(f) for f in out] == [None, "laugh", None, "laugh"]
+    assert [f for f in out if sound_name(f) is None] == ["Ha!", "That was close."]
+    assert [sound_name(f) for f in split_fragments("[LAUGH] Right.")] == ["laugh", None]
+
+
+def test_other_brackets_are_read_as_text():
+    assert split_fragments("He wrote [sic] twice, and [laughs] once.") == [
+        "He wrote [sic] twice, and [laughs] once."
+    ]
+
+
+def test_a_pause_after_a_sound_is_kept_and_the_ramp_counts_only_speech():
+    out = split_fragments("[laugh] -- Well.")
+    assert sound_name(out[0]) == "laugh" and pause_ms(out[1]) == DASH_PAUSE_MS
+    text = "One two three four five six. Seven eight nine ten eleven twelve."
+    plain = split_fragments(text, first_max_chars=30, growth=1.5)
+    tagged = split_fragments("[laugh] " + text, first_max_chars=30, growth=1.5)
+    assert tagged[1:] == plain

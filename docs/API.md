@@ -51,6 +51,9 @@ Request body:
 clamped to its range. A knob left out takes the voice's tuned default (for Charlie, its
 Chatterbox values and speed from `/v1/voices`); for a voice with none, the values shown
 above. A knob that is sent always wins.
+A sound tag in `input`, `[laugh]` or `[evil laugh]` (any case or spacing), plays the
+voice's own recording there, unstretched (Clank has a laugh); a voice without one leaves
+the tag out silently. Any other bracket is read as text.
 Response: `200`, `Content-Type: application/octet-stream` — a chunked stream of
 raw float32 LE PCM (24 kHz mono). Concatenate chunks and play, or pipe to a PCM
 player. `400` for an unknown backend/voice. `503` only when the request queue is

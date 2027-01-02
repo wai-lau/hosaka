@@ -1,7 +1,7 @@
 import math
 import re
 
-from hosaka.config import CHATTERBOX_MIN_SENTENCE_CHARS, DASH_PAUSE_MS
+from hosaka.config import CHATTERBOX_MIN_SENTENCE_CHARS, DASH_PAUSE_MS, SOUND_TAGS
 
 _SENT_END = re.compile(r"(?<=[.!?])\s+")
 _CLAUSE_END = re.compile(r"[,;:](?=\s)")
@@ -15,10 +15,34 @@ _DASH = re.compile(r"\s*(-{2,}|[—–])\s*")
 # it into silence and never hands it to an engine; \x00 cannot occur in input
 # text, so it can't collide with a real fragment.
 _PAUSE_PREFIX = "\x00PAUSE:"
+# Sentinel fragment standing in for a sound tag ([laugh]): the server plays the voice's
+# own recording there, or nothing for a voice without one. Never spoken either.
+_SOUND_PREFIX = "\x00SOUND:"
+# A known tag in square brackets, any case, any spacing inside; the longest tag first.
+_SOUND = re.compile(
+    r"\[\s*("
+    + "|".join(
+        r"\s+".join(map(re.escape, tag.split()))
+        for tag in sorted(SOUND_TAGS, key=len, reverse=True)
+    )
+    + r")\s*\]",
+    re.IGNORECASE,
+)
 
 
 def _pause_marker(ms: int) -> str:
     return f"{_PAUSE_PREFIX}{ms}\x00"
+
+
+def _sound_marker(tag: str) -> str:
+    return f"{_SOUND_PREFIX}{SOUND_TAGS[' '.join(tag.lower().split())]}\x00"
+
+
+def sound_name(frag: str) -> str | None:
+    """The sound a sound sentinel stands for ("laugh"), else None."""
+    if frag.startswith(_SOUND_PREFIX) and frag.endswith("\x00"):
+        return frag[len(_SOUND_PREFIX) : -1]
+    return None
 
 
 def pause_ms(frag: str) -> int | None:
@@ -57,7 +81,9 @@ def split_fragments(
     there and a pause sentinel (see pause_ms) is emitted between the spoken
     fragments, which the server renders as real silence -- the dash is NOT spoken
     and never reaches an engine. A leading/trailing dash (no speech on one side)
-    emits no pause.
+    emits no pause. A sound tag (SOUND_TAGS, such as [laugh]) splits the text the same
+    way and leaves a sound sentinel (see sound_name) where it stood, at the start or
+    end too; it never reaches an engine.
 
     Two streaming-latency modes for the first fragment(s):
 
@@ -79,18 +105,22 @@ def split_fragments(
 
     out: list[str] = []
     spoken = 0  # count of real (non-pause) fragments, for ramp continuity
-    parts = _DASH.split(text)  # [segment, dash, segment, dash, ...]
-    for i, part in enumerate(parts):
-        if i % 2 == 1:  # a captured dash run -> a pause where it stood
-            if spoken:  # ignore a leading dash with nothing spoken before it
-                out.append(_pause_marker(_dash_ms(part)))
+    for k, piece in enumerate(_SOUND.split(text)):  # [text, tag, text, tag, ...]
+        if k % 2 == 1:  # a captured sound tag -> a sound where it stood
+            out.append(_sound_marker(piece))
             continue
-        seg = part.strip()
-        if not seg:
-            continue
-        pieces = _split_segment(seg, first_max_chars, max_chars, growth, start=spoken)
-        out.extend(pieces)
-        spoken += len(pieces)
+        parts = _DASH.split(piece)  # [segment, dash, segment, dash, ...]
+        for i, part in enumerate(parts):
+            if i % 2 == 1:  # a captured dash run -> a pause where it stood
+                if out:  # ignore a leading dash with nothing before it
+                    out.append(_pause_marker(_dash_ms(part)))
+                continue
+            seg = part.strip()
+            if not seg:
+                continue
+            pieces = _split_segment(seg, first_max_chars, max_chars, growth, start=spoken)
+            out.extend(pieces)
+            spoken += len(pieces)
 
     while out and pause_ms(out[-1]) is not None:  # drop a trailing dash's pause
         out.pop()

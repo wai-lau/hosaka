@@ -160,6 +160,18 @@ DATA_DIR = Path.home() / ".local" / "share" / "hosaka"  # untracked personal dat
 VOICE_DIR = DATA_DIR / "voices"
 MANIFEST_PATH = VOICE_DIR / "manifest.json"
 
+# A voice's own sounds, played where its text has a sound tag ("Ha! [laugh]"). They are
+# personal recordings, untracked: SOUNDS_DIR/<folder>/<sound>.wav, any format ffmpeg
+# reads. A voice with no folder here, or no file for the sound, leaves the tag out.
+SOUNDS_DIR = DATA_DIR / "sounds"
+VOICE_SOUNDS = {"clank_cb": "clank"}
+# The tags and the sound each plays. Only these brackets are tags (any case or spacing);
+# any other bracket is read as text.
+SOUND_TAGS = {"laugh": "laugh", "evil laugh": "laugh"}
+# A sound's voiced loudness (rms): the balance the Montreal episode used, 0.8 of Clank's
+# speech, whose voiced rms was 0.09 to 0.13 over five lines (2027-01-02).
+SOUND_LEVEL = 0.09
+
 # Source-PCM cache (RvcEngine): the Chatterbox source-gen is ~89% of a Charlie
 # request, so caching it by (source, fragment text, backend, cb knobs) makes live
 # :speed / RVC-knob re-tunes -- which don't change the source -- instant instead
