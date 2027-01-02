@@ -69,10 +69,12 @@ PIPELINE_LEAD_MS = 1500
 FIRST_FRAGMENT_MAX_CHARS = 64
 FRAGMENT_GROWTH = 1.1
 CHATTERBOX_MAX_CHARS = 280  # hard per-fragment cap (token-limit safety)
-# A sentence shorter than this rides with the next one into Chatterbox. Alone, a two-word
-# fragment comes out garbled: "Good evening." as its own fragment was mangled in 4 of 4
-# takes (speech recognition heard "Queenie", "What meaning"), while the same words inside a
-# longer fragment were clear (2027-01-02).
+# No Chatterbox fragment is shorter than this: a short sentence rides with its neighbour,
+# and a long sentence's short tail stays with the piece before it. Alone, a fragment of a
+# word or two comes out garbled: "Good evening." as its own fragment was mangled in 4 of 4
+# takes (speech recognition heard "Queenie", "What meaning"), and so was a one-word tail
+# the ramp cut off a long sentence, while the same words inside a longer fragment were
+# clear (2027-01-02).
 CHATTERBOX_MIN_SENTENCE_CHARS = 24
 
 # Charlie's Chatterbox, made smaller (owner choice, 2026-12-29, after an A/B by ear): T3 in

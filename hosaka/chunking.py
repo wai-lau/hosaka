@@ -148,10 +148,12 @@ def _ramp_wrap(
     start: int = 0,
 ) -> list[str]:
     """Emit fragments whose size cap grows geometrically from first_max_chars
-    to max_chars, breaking at clause/word boundaries. A sentence shorter than
-    CHATTERBOX_MIN_SENTENCE_CHARS is joined to the next one (Chatterbox garbles
-    a fragment of a word or two); otherwise fragments never merge across
-    sentence boundaries. The cap for the k-th emitted fragment is
+    to max_chars, breaking at clause/word boundaries. Chatterbox garbles a
+    fragment of a word or two, so none is ever shorter than
+    CHATTERBOX_MIN_SENTENCE_CHARS: a short sentence is joined to the next one,
+    and a long one is never cut so that its tail is that short (the tail rides
+    with the piece before it, a little over the cap). Otherwise fragments never
+    merge across sentence boundaries. The cap for the k-th emitted fragment is
     min(max_chars, ceil(first_max_chars * growth**k)), where k counts from
     `start` -- so the ramp continues across dash pauses instead of resetting.
     Early fragments are small for fast first-audio and stay within the gapless
@@ -164,10 +166,11 @@ def _ramp_wrap(
         while s:
             k = start + len(out)
             cap = min(max_chars, math.ceil(first_max_chars * growth**k))
-            if len(s) <= cap:
-                piece, s = s, ""
+            short = CHATTERBOX_MIN_SENTENCE_CHARS
+            if len(s) <= cap or len(s) < cap + short and len(s) <= max_chars:
+                piece, s = s, ""  # a tail of a word or two rides with this piece
             else:
-                cut = _boundary(s, cap)
+                cut = _boundary(s, min(cap, len(s) - short))  # leave the tail long enough
                 piece, s = s[:cut].rstrip(), s[cut:].lstrip()
             if i > 0 and first_piece:
                 piece = " " + piece  # preserve the inter-sentence space
@@ -180,7 +183,8 @@ def _join_short(sentences: list[str], min_chars: int) -> list[str]:
     """Join each sentence shorter than min_chars to the one after it. The cut
     that follows (_boundary) falls at a clause or word past the cap's halfway
     point, so the short sentence never ends up alone again. A short last
-    sentence has nothing after it and stays as it is."""
+    sentence joins the one before it; only a text that is short as a whole
+    stays short."""
     out: list[str] = []
     carry = ""
     for s in sentences:
@@ -188,7 +192,11 @@ def _join_short(sentences: list[str], min_chars: int) -> list[str]:
         carry = s if len(s) < min_chars else ""
         if not carry:
             out.append(s)
-    return out + [carry] if carry else out
+    if carry and out:
+        out[-1] = f"{out[-1]} {carry}"
+    elif carry:
+        out.append(carry)
+    return out
 
 
 def _boundary(s: str, limit: int) -> int:

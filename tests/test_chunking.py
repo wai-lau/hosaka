@@ -195,13 +195,40 @@ def test_ramp_keeps_sentences_long_enough_apart():
     ]
 
 
-def test_ramp_keeps_a_short_last_sentence():
-    out = split_fragments(
-        "Two fixes are waiting for a review. Thanks.", first_max_chars=64, growth=1.1
-    )
-    assert " ".join(f.strip() for f in out) == "Two fixes are waiting for a review. Thanks."
+def test_ramp_joins_a_short_last_sentence_to_the_one_before():
+    text = "Lunch was set for noon, and it is now a quarter past two. Explain?"
+    out = split_fragments(text, first_max_chars=64, growth=1.1)
+    assert all(len(f.strip()) >= 24 for f in out), out
+    assert " ".join(f.strip() for f in out) == text
+
+
+def test_ramp_keeps_a_text_that_is_short_as_a_whole():
+    assert split_fragments("Ouch! Poor toe.", first_max_chars=64, growth=1.1) == ["Ouch! Poor toe."]
 
 
 def test_plain_split_still_breaks_at_a_short_first_sentence():
     # Kokoro's realtime path streams itself and keeps the plain sentence split.
     assert split_fragments("Hi. This is the rest of a longer thought here.")[0] == "Hi."
+
+
+def test_ramp_never_leaves_a_word_or_two_at_the_end_of_a_long_sentence():
+    # A ramp cut once left "thought." alone at the end of a long sentence, and
+    # Chatterbox garbled it. The tail rides with the piece before it instead.
+    text = (
+        "We talked about moving the planning meeting to next week so the team has "
+        "time to prepare, but the room booking still needs a final and clear answer."
+    )
+    out = split_fragments(text, first_max_chars=64, growth=1.1)
+    assert all(len(f.strip()) >= 24 for f in out), out
+    assert " ".join(f.strip() for f in out) == text
+
+
+def test_ramp_tail_rule_holds_for_every_length():
+    # Whatever the sentence length, no fragment of a long sentence is a short tail,
+    # and every fragment stays within the hard cap.
+    for n in range(10, 120):
+        text = " ".join(["word"] * n) + "."
+        out = split_fragments(text, first_max_chars=64, max_chars=280, growth=1.1)
+        assert all(len(f.strip()) >= 24 for f in out), (n, out)
+        assert all(len(f) <= 280 for f in out), n
+        assert " ".join(f.strip() for f in out) == text
