@@ -271,6 +271,8 @@ other engines unchanged.
    `CHATTERBOX_MIN_SENTENCE_CHARS`: a short sentence rides with its neighbour and
    a long sentence's short tail stays with the piece before it, since Chatterbox
    garbles a fragment of a word or two ("Good evening." alone, in every take).
+   A whole text that is one such sentence is said a few times over and cut after
+   the first saying (`hosaka/short_text.py`, `CHATTERBOX_SHORT_TEXT_REPEAT`).
    Kokoro keeps the
    plain sentence split (it streams sub-fragment audio itself). A **dash** (`--`,
    `---`, em/en) is split out as a

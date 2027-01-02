@@ -76,6 +76,11 @@ CHATTERBOX_MAX_CHARS = 280  # hard per-fragment cap (token-limit safety)
 # the ramp cut off a long sentence, while the same words inside a longer fragment were
 # clear (2027-01-02).
 CHATTERBOX_MIN_SENTENCE_CHARS = 24
+# A whole text that is one sentence shorter than that is said a few times over and cut
+# after the first saying (hosaka/short_text.py): alone, Clank garbled "Good evening." and
+# "Okay." in 3 of 3 takes each; so cut, the recognizer heard 15 of 18 short takes right
+# against 7 of 18, and Charlie's 18 of 18 against 16 (2027-01-02). False: said as is.
+CHATTERBOX_SHORT_TEXT_REPEAT = True
 
 # Charlie's Chatterbox, made smaller (owner choice, 2026-12-29, after an A/B by ear): T3 in
 # fp16, and each reference clip read once on the CPU, so the speech tokenizer and the

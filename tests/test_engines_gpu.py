@@ -179,3 +179,26 @@ def test_t3_graph_speaks_and_falls_back(tmp_path):
     g.max_len = 64  # no prompt fits now
     assert list(eng.stream("Too long for the cache now.", "", {}))
     assert len(calls) == 1
+
+
+@pytest.mark.gpu
+def test_a_single_short_sentence_is_said_twice_and_cut(tmp_path, monkeypatch):
+    # Alone, "Good evening." comes out garbled; the engine says it twice and keeps the
+    # first saying, or says it alone when no pause marks the cut.
+    from hosaka.library import VoiceLibrary
+    from hosaka.server.engines import chatterbox_engine
+    from hosaka.server.engines.chatterbox_engine import ChatterboxEngine
+
+    eng = ChatterboxEngine(VoiceLibrary(tmp_path / "voices"), slim=True)
+    said = []
+    generate = eng.model.generate
+    eng.model.generate = lambda text, **kw: said.append(text) or generate(text, **kw)
+    both = np.concatenate(list(eng.stream("Good evening.", "", {})))
+    assert said[0] == "Good evening. Good evening."
+    monkeypatch.setattr(chatterbox_engine, "first_saying", lambda *a: None)
+    said.clear()
+    assert list(eng.stream("Good evening.", "", {}))
+    assert said == ["Good evening. Good evening.", "Good evening."]
+    said.clear()
+    assert list(eng.stream("Ouch! Poor toe.", "", {})) and said == ["Ouch! Poor toe."]
+    assert len(both) > 0

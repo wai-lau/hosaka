@@ -10,12 +10,15 @@ from chatterbox.tts import ChatterboxTTS
 from scipy.signal import resample_poly
 
 from hosaka.config import (
+    CHATTERBOX_MIN_SENTENCE_CHARS,
+    CHATTERBOX_SHORT_TEXT_REPEAT,
     CHATTERBOX_SKIP_ALIGNMENT_SPY,
     CHATTERBOX_SLIM,
     CHATTERBOX_T3_GRAPH,
     SAMPLE_RATE,
 )
 from hosaka.library import VoiceLibrary
+from hosaka.short_text import first_saying, repeated
 
 
 def _half(v):
@@ -204,6 +207,20 @@ class ChatterboxEngine:
             ref = self.library.path_for(voice)
             if ref is not None:
                 kw["audio_prompt_path"] = str(ref)
+        said, times = (
+            repeated(text, CHATTERBOX_MIN_SENTENCE_CHARS)
+            if CHATTERBOX_SHORT_TEXT_REPEAT
+            else (text, 1)
+        )
+        arr = self._generate(said, kw)
+        if times > 1:
+            # A single short sentence, said `times` over: keep the first saying, or say it
+            # alone when no pause shows where that saying ends.
+            first = first_saying(arr, times, SAMPLE_RATE)
+            arr = first if first is not None else self._generate(text, kw)
+        yield np.ascontiguousarray(arr)
+
+    def _generate(self, text, kw) -> np.ndarray:
         with torch.inference_mode():
             wav = self.model.generate(text, **kw)
         arr = wav.detach().float().cpu().numpy().astype(np.float32).reshape(-1)
@@ -215,4 +232,4 @@ class ChatterboxEngine:
                 torch.cuda.empty_cache()
         if self.sr != SAMPLE_RATE:
             arr = resample_poly(arr, SAMPLE_RATE, self.sr).astype(np.float32)
-        yield np.ascontiguousarray(arr)
+        return arr
