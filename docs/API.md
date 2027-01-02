@@ -26,8 +26,10 @@ blurb (preset character, or the bake prompt).
 
 `cb` is true when generation runs through Chatterbox, so the `exaggeration`,
 `cfg_weight` and `temperature` knobs apply. For an RVC voice whose source is a
-Chatterbox clone, `cb_params` holds its default values for those knobs, and `speed` is
-an RVC voice's default output speed; both are null for other voices. A client preloads
+Chatterbox clone, or a library clip whose entry saves its own knobs, `cb_params` holds
+its default values for those knobs (a request that leaves a knob out gets that value),
+and `speed` is an RVC voice's default output speed; both are null for other voices. A
+client preloads
 them when the voice is selected, so the knobs start at the character's defaults. Library
 clips used only as an RVC source (such as `charlie_cb`) are not listed. The REPL's
 `:voices` prints two columns: the name, then `cb` or `non-cb`.

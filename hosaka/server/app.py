@@ -126,6 +126,19 @@ def _lanes_for(backend: str, engine, voice: str) -> tuple[str, ...]:
     return ("reader",)  # kokoro, piper
 
 
+CB_KNOBS = ("exaggeration", "cfg_weight", "temperature")
+
+
+def _library_knobs(library, backend: str, voice: str) -> dict:
+    """A Chatterbox library voice's own knob defaults (the cb knobs saved in its library
+    entry, such as Clank's), for knobs a request leaves unsent. Empty for other voices."""
+    if backend != "chatterbox":
+        return {}
+    entry = library.get(voice)
+    saved = entry.params if entry else {}
+    return {k: float(saved[k]) for k in CB_KNOBS if k in saved}
+
+
 def _fragments_for(backend: str, text: str) -> list[str]:
     """Split text into synth fragments. The Chatterbox quality path delivers
     each fragment whole at RTF ~0.8, so it uses the ramping cap -- a small
@@ -432,6 +445,7 @@ def create_app(
                     source=e.source,
                     description=e.params.get("description", ""),
                     cb=True,
+                    cb_params=_library_knobs(library, "chatterbox", e.id) or None,
                 ).model_dump()
                 for e in library.list()
                 if e.id not in rvc_sources
@@ -494,7 +508,10 @@ def create_app(
         await _admit_or(gpu_queue, busy)
         lease = _SlotLease(gpu_queue)
         try:
-            params = request_params(req.params)
+            params = {
+                **_library_knobs(library, req.backend, req.voice),
+                **request_params(req.params),
+            }
             fragments = _fragments_for(req.backend, lexicon.apply(normalize_times(req.input)))
             body = _pcm_frames(engine, req.voice, params, fragments, gpu_queue, lease)
         except BaseException:
@@ -548,7 +565,10 @@ def create_app(
                     continue
                 lease = _SlotLease(gpu_queue)
                 try:
-                    params = request_params(req.params)
+                    params = {
+                        **_library_knobs(library, req.backend, req.voice),
+                        **request_params(req.params),
+                    }
                     fragments = _fragments_for(
                         req.backend, lexicon.apply(normalize_times(req.input))
                     )
