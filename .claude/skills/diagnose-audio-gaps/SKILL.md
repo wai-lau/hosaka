@@ -27,14 +27,15 @@ Prove the cause before touching code.
 
 ## Reading the result
 
-- The Charlie hybrid path (Chatterbox source plus RVC, serialized through one GPU slot)
-  runs at RTF ~1.1 to 1.3 when healthy. A reading of ~1.7 or more is GPU degradation:
-  restart the unit and re-measure before "fixing" anything. The same goes for a lone
-  Chatterbox reading of RTF ~2.0.
+- Healthy, warm, fresh text (measured live 2027-01-02): Clank (Chatterbox) RTF ~0.23 and
+  first sound ~0.8 to 1.0 s; Charlie (Chatterbox source plus RVC, one GPU slot) RTF ~0.35
+  and first sound ~1.4 s. With five busy cores beside it: 0.28 and 0.51. A repeated text
+  is answered by Charlie's source cache, so it reads too fast. Well above these: restart
+  the unit and re-measure before "fixing" anything.
 - Slower with every line until a restart was chatterbox-streaming's attention spy
   (a hook added per call), skipped since 2027-01-02. If that comes back, count the hooks
   on `model.t3.tfmr.layers[9].self_attn._forward_hooks` before blaming the card.
-- A slow Charlie is CPU contention first (T3 is launch-bound): check `uptime`/`top`.
+- A slow Charlie is CPU contention first: check `uptime`/`top`.
 - Punctuation only moves where the seams land, never RTF. The chunker breaks on
   sentence enders (`. ! ?`); a dash is a pause (real injected silence), not a break. See
   `chunking.split_fragments` and `DASH_PAUSE_MS`.
@@ -44,6 +45,6 @@ Prove the cause before touching code.
 - Do not re-attempt the measured dead ends: stage overlap (RVC while the next source
   generates), two concurrent Chatterbox workers, `torch.compile` on T3. The numbers, the
   structural reason and the levers not yet tried are in `docs/rtf-dead-ends.md`.
-- Since 2027-01-02 T3 runs as a replayed CUDA graph (RTF about 0.3 for Chatterbox), so
-  a slow voice is no longer T3's floor: time T3, S3Gen and RVC apart before changing
-  anything (`docs/rtf-dead-ends.md`).
+- Since 2027-01-02 T3 and S3Gen's flow run as replayed CUDA graphs, so a slow voice is
+  no longer a fixed floor: time T3, S3Gen and RVC apart before changing anything
+  (`docs/rtf-dead-ends.md`).

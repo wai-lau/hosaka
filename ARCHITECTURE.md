@@ -114,7 +114,8 @@ Benchmarked on the 5070 Ti + WSL2:
   waveform); per-chunk streaming *within* a fragment underruns and is avoided on
   purpose. The latency that remains is the first fragment's full generation, so
   the chunker **ramps** the fragment cap (see Request path step 3): a short first
-  fragment reaches first audio in ~3-4s, and because RTF < 1 every later fragment
+  fragment reaches first audio in about 1 s (Charlie about 1.4 s, measured live
+  2027-01-02), and because RTF < 1 every later fragment
   finishes generating before the previous one finishes playing, so playback stays
   gapless. Full knob set retained. (An earlier RTF ~1.0 / "~2s overhead" reading
   was read as the GPU degrading toward a CUDA crash. Two causes of slowing and of
@@ -351,7 +352,7 @@ Other endpoints: `GET /health` (ready when the models are warmed),
   bridge adds static to all in-WSL playback, so audio plays on the **Windows**
   side instead: `FfplayPlayer` streams float32 PCM into a persistent `ffplay.exe`
   (gapless — fragment N plays while N+1 synthesizes, with a `PIPELINE_LEAD_MS`
-  cushion for Chatterbox's RTF ~1), falling back to `WinSoundPlayer` (whole-WAV
+  cushion, sized when Chatterbox ran at RTF ~1), falling back to `WinSoundPlayer` (whole-WAV
   per utterance) if ffmpeg isn't on the Windows side.
 
 ## VRAM lifecycle

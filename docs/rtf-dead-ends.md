@@ -6,8 +6,9 @@ are the speed-ups already measured and rejected, and the ones still open.
 
 ## Measured dead ends (do not re-attempt)
 
-The Charlie path runs at RTF ~1.1 to 1.3 when healthy. Three ways to put the GPU's idle
-time to work (it sits near 26% utilization) were measured and rejected.
+These were measured when the Charlie path ran at RTF ~1.1 to 1.3, before the levers below
+that worked (it is about 0.35 since 2027-01-02). Three ways to put the GPU's idle time to
+work (it sat near 26% utilization) were rejected.
 
 - Stage overlap (RVC while the next source generates) is not worth it. The per-fragment
   split is Chatterbox source generation 89%, RVC + resample + ffmpeg 11%. Overlapping

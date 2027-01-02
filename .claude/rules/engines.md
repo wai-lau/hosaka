@@ -33,8 +33,8 @@ Design: `ARCHITECTURE.md` "Five engines, one decision" and "Two-card placement".
   (`resolve_source` checks the `af_`/`am_`/`bf_`/`bm_` prefix, American or British
   only). A voice's Chatterbox knobs in `source_params` are defaults a request may
   override; `speed` is the RVC output stretch (ffmpeg `atempo`, so ffmpeg is a sidecar
-  runtime dep), not a Chatterbox knob. This is the quality path (~4-5 s to first
-  audio), not realtime. Design: `ARCHITECTURE.md` "Character voices 2: RVC"; tuned
+  runtime dep), not a Chatterbox knob. This is the quality path (about 1.4 s to first
+  audio since 2027-01-02), not realtime. Design: `ARCHITECTURE.md` "Character voices 2: RVC"; tuned
   values and their reasons: the comments in `hosaka/config.py`.
 - **RVC hallucinates phonemes in the source's silent gaps.** Keep `protect` 0.5 and
   `index_rate` 0.3 (global) and the per-voice silence `gate`, which mutes the output
