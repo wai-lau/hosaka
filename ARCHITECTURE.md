@@ -226,8 +226,10 @@ stdout is the binary frame pipe, the sidecar redirects fd 1 → stderr at startu
 and keeps the original fd for frames; library chatter cannot corrupt the protocol.
 (The Piper sidecar was silent and never needed this.)
 
-The fragment split for RVC uses the plain sentence split (same as Kokoro), not
-the Chatterbox ramp; warm RTF is ~0.045, well inside the gapless budget.
+An RVC voice sourced from Kokoro uses the plain sentence split (same as Kokoro);
+warm RTF is ~0.045, well inside the gapless budget. One sourced from Chatterbox
+(Charlie) is split like Chatterbox (the ramp, and no fragment of a word or two),
+since each of its fragments is one Chatterbox call (2027-01-02).
 
 Adding a character = drop a model + index + one `RVC_VOICES` entry in `config.py`,
 exactly like Piper. If `.venv-rvc`, the sidecar interpreter, or every voice's
@@ -260,7 +262,8 @@ other engines unchanged.
    cap **ramps** — fragment `k` is capped at `min(CHATTERBOX_MAX_CHARS,
    ceil(FIRST_FRAGMENT_MAX_CHARS * FRAGMENT_GROWTH**k))` — so the first fragment
    is small (fast first audio) and each later one stays inside the gapless budget
-   at RTF ~0.8. This fragment-size schedule, not any model "streaming" flag, is
+   at RTF ~0.8; an RVC voice with a Chatterbox source (Charlie) is split the
+   same way. This fragment-size schedule, not any model "streaming" flag, is
    the real low-latency lever. No Chatterbox fragment is shorter than
    `CHATTERBOX_MIN_SENTENCE_CHARS`: a short sentence rides with its neighbour and
    a long sentence's short tail stays with the piece before it, since Chatterbox

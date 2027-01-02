@@ -139,13 +139,24 @@ def _library_knobs(library, backend: str, voice: str) -> dict:
     return {k: float(saved[k]) for k in CB_KNOBS if k in saved}
 
 
-def _fragments_for(backend: str, text: str) -> list[str]:
+def _speaks_through_chatterbox(backend: str, voice: str) -> bool:
+    """True for a Chatterbox voice and for an RVC voice whose source Chatterbox makes
+    (Charlie): each fragment of theirs is one Chatterbox call."""
+    if backend == "rvc":
+        return RVC_VOICES.get(voice, {}).get("source_backend") == "chatterbox"
+    return backend == "chatterbox"
+
+
+def _fragments_for(backend: str, text: str, voice: str = "") -> list[str]:
     """Split text into synth fragments. The Chatterbox quality path delivers
-    each fragment whole at RTF ~0.8, so it uses the ramping cap -- a small
-    first fragment for fast first-audio, growing to stay gapless (see
-    chunking.split_fragments). The realtime Kokoro path streams sub-fragment
-    audio itself, so it keeps the plain sentence-based split."""
-    if backend == "chatterbox":
+    each fragment whole, so it uses the ramping cap -- a small first fragment for
+    fast first-audio, growing to stay gapless -- and joins a sentence of a word or
+    two to its neighbour, which Chatterbox alone garbles (see
+    chunking.split_fragments). An RVC voice with a Chatterbox source is split the
+    same way: Charlie lost the first "Okay." of "Okay. Okay, okay, okay." in 3 of 3
+    takes while it was a fragment of its own (2027-01-02). The realtime Kokoro path
+    streams sub-fragment audio itself, so it keeps the plain sentence-based split."""
+    if _speaks_through_chatterbox(backend, voice):
         return split_fragments(
             text,
             first_max_chars=FIRST_FRAGMENT_MAX_CHARS,
@@ -515,7 +526,8 @@ def create_app(
                 **_library_knobs(library, req.backend, req.voice),
                 **request_params(req.params),
             }
-            fragments = _fragments_for(req.backend, lexicon.apply(normalize_times(req.input)))
+            text = lexicon.apply(normalize_times(req.input))
+            fragments = _fragments_for(req.backend, text, req.voice)
             body = _pcm_frames(engine, req.voice, params, fragments, gpu_queue, lease)
         except BaseException:
             lease.release_if_untaken()
@@ -573,7 +585,7 @@ def create_app(
                         **request_params(req.params),
                     }
                     fragments = _fragments_for(
-                        req.backend, lexicon.apply(normalize_times(req.input))
+                        req.backend, lexicon.apply(normalize_times(req.input)), req.voice
                     )
                     # A client that left while queued fails right here (the
                     # send raises WebSocketDisconnect), before the generator

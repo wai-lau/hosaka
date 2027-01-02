@@ -675,6 +675,38 @@ def _client_with_rvc(tmp_path):
     return TestClient(create_app(reg, lib, do_warmup=False)), lib
 
 
+class TextSpy(RvcFakeEngine):
+    def __init__(self):
+        self.texts = []
+
+    def stream(self, text, voice, params):
+        self.texts.append((voice, text))
+        yield from super().stream(text, voice, params)
+
+
+def test_charlie_gets_chatterbox_fragments(tmp_path):
+    # Charlie's source is Chatterbox, which garbles a fragment of a word or two: her
+    # short first sentence rides with the next one, on both routes. An RVC voice that
+    # is not in RVC_VOICES (no Chatterbox source) keeps the plain sentence split.
+    spy = TextSpy()
+    reg = EngineRegistry(kokoro=FakeEngine(), chatterbox=FakeEngine(), rvc=spy)
+    client = TestClient(create_app(reg, VoiceLibrary(tmp_path / "v"), do_warmup=False))
+    text = "Okay. Okay, okay, okay."
+    body = {"input": text, "backend": "rvc", "voice": "charlie"}
+    assert client.post("/v1/audio/speech", json=body).status_code == 200
+    with client.websocket_connect("/v1/audio/stream") as ws:
+        ws.send_json(body)
+        _drain_ws(ws)
+        ws.send_json({**body, "voice": "charlie2"})
+        _drain_ws(ws)
+    assert spy.texts == [
+        ("charlie", text),
+        ("charlie", text),
+        ("charlie2", "Okay."),
+        ("charlie2", " Okay, okay, okay."),
+    ]
+
+
 def test_voices_list_rvc_when_available(tmp_path):
     from hosaka.config import RVC_VOICES
 
